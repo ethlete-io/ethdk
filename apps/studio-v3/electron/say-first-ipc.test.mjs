@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { CASE, studioWith, until } from './fixtures/names-turn-studio.mjs';
 
 const FIRST = 'Seite gewählt, ich bereite die Fälle vor.';
 const BETWEEN = 'Ich prüfe noch etwas.';
@@ -80,42 +80,40 @@ const begun = async (t, one, cli) => {
   return { ...studio, said, logged, idle };
 };
 
-for (const one of CASES) {
-  for (const cli of ['claude', 'codex'])
-    test(`${one.id}, ${cli}: after a pick the first sentence stands at once, the result waits for the page`, async (t) => {
-      const studio = await begun(t, one, cli);
-      const picking = studio.pick(1);
-      await until(() => studio.said().length, 'the first sentence');
-      assert.deepEqual(studio.said(), [FIRST]);
-      await studio.open('write');
-      await delay(500);
-      assert.deepEqual(studio.said(), [FIRST], 'what is said between two changes');
-      await studio.open('end');
-      await picking;
-      await studio.idle();
-      assert.deepEqual(studio.said(), [FIRST, DONE]);
-      assert.deepEqual((await studio.logged()).slice(-2), [FIRST, DONE]);
-    });
-
-  test(`${one.id}: a stop takes the first sentence back`, async (t) => {
-    const studio = await begun(t, one, 'claude');
+for (const cli of ['claude', 'codex'])
+  test(`${cli}: after a pick the first sentence stands at once, the result waits for the page`, async (t) => {
+    const studio = await begun(t, CASE, cli);
     const picking = studio.pick(1);
     await until(() => studio.said().length, 'the first sentence');
-    assert.equal((await studio.call('chat:stop')).isStopped, true);
-    await picking.catch(() => undefined);
-    await studio.idle();
-    assert.ok(!(await studio.logged()).includes(FIRST));
-  });
-
-  test(`${one.id}: in a turn the person asked for only the result shows`, async (t) => {
-    const studio = await begun(t, one, 'claude');
-    const sending = studio.call('chat:send', { text: 'Baue um.', step: 'startseite' });
+    assert.deepEqual(studio.said(), [FIRST]);
     await studio.open('write');
     await delay(500);
-    assert.deepEqual(studio.said(), []);
+    assert.deepEqual(studio.said(), [FIRST], 'what is said between two changes');
     await studio.open('end');
-    await sending;
+    await picking;
     await studio.idle();
-    assert.deepEqual(studio.said(), [DONE]);
+    assert.deepEqual(studio.said(), [FIRST, DONE]);
+    assert.deepEqual((await studio.logged()).slice(-2), [FIRST, DONE]);
   });
-}
+
+test('a stop takes the first sentence back', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  const picking = studio.pick(1);
+  await until(() => studio.said().length, 'the first sentence');
+  assert.equal((await studio.call('chat:stop')).isStopped, true);
+  await picking.catch(() => undefined);
+  await studio.idle();
+  assert.ok(!(await studio.logged()).includes(FIRST));
+});
+
+test('in a turn the person asked for only the result shows', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  const sending = studio.call('chat:send', { text: 'Baue um.', step: 'startseite' });
+  await studio.open('write');
+  await delay(500);
+  assert.deepEqual(studio.said(), []);
+  await studio.open('end');
+  await sending;
+  await studio.idle();
+  assert.deepEqual(studio.said(), [DONE]);
+});

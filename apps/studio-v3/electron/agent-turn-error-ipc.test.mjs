@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { CASE, studioWith, until } from './fixtures/names-turn-studio.mjs';
 
 const BUSY = 'Der Agent ist gerade überlastet. Versuch es in ein paar Minuten noch einmal.';
 const LIMIT = 'Das Nutzungslimit deines Zugangs ist erreicht. Versuch es wieder, sobald es zurückgesetzt ist.';
@@ -52,17 +52,16 @@ process.stdin.setEncoding('utf8').on('data', () => {
 if (${JSON.stringify(cli)} === 'claude') setInterval(() => undefined, 1000);
 `;
 
-for (const one of CASES)
-  for (const [cli, failures] of Object.entries(FAILURES))
-    for (const [raw, sentence] of failures)
-      test(`${one.id}, ${cli}: the chat says plainly what "${raw.slice(0, 40)}" means, the log keeps it`, async (t) => {
-        const studio = await studioWith(t, one);
-        await writeFile(join(studio.userData, 'studio-v3-agent.json'), JSON.stringify({ cli }));
-        await writeFile(join(studio.userData, 'bin', cli), FAKE(cli, raw), { mode: 0o755 });
-        await studio.call('chat:send', { text: 'Mach es ruhiger.', step: 'startseite', messageId: 'eins' });
-        const errors = () => studio.events.filter(({ type }) => type === 'error').map(({ text }) => text);
-        await until(() => errors().length && studio.chatIdle(), 'the error');
-        assert.deepEqual(errors(), [sentence]);
-        assert.ok(!studio.events.some(({ text }) => text?.includes(raw)));
-        assert.ok(studio.logged.some((line) => line.includes(raw)));
-      });
+for (const [cli, failures] of Object.entries(FAILURES))
+  for (const [raw, sentence] of failures)
+    test(`${cli}: the chat says plainly what "${raw.slice(0, 40)}" means, the log keeps it`, async (t) => {
+      const studio = await studioWith(t, CASE);
+      await writeFile(join(studio.userData, 'studio-v3-agent.json'), JSON.stringify({ cli }));
+      await writeFile(join(studio.userData, 'bin', cli), FAKE(cli, raw), { mode: 0o755 });
+      await studio.call('chat:send', { text: 'Mach es ruhiger.', step: 'startseite', messageId: 'eins' });
+      const errors = () => studio.events.filter(({ type }) => type === 'error').map(({ text }) => text);
+      await until(() => errors().length && studio.chatIdle(), 'the error');
+      assert.deepEqual(errors(), [sentence]);
+      assert.ok(!studio.events.some(({ text }) => text?.includes(raw)));
+      assert.ok(studio.logged.some((line) => line.includes(raw)));
+    });

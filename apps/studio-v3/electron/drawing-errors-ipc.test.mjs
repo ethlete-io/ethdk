@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { CASE, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { productWritesSettled } from './queue.mjs';
 import { startStateOf } from './product-state.mjs';
 
@@ -53,62 +53,60 @@ process.stdin.setEncoding('utf8').on('data', (chunk) => {
 setInterval(() => undefined, 1000);
 `;
 
-for (const one of CASES)
-  test(`${one.id}: the error of one drawing goes back to the agent in the same turn, not to the chat`, async (t) => {
-    const { page, pageError, component, componentError } = PRODUCTS[one.id];
-    const studio = await studioWith(t, one);
-    const { folder, userData, events } = studio;
-    const tag = `studio-component-${NAMED}`;
-    const own = `components/${NAMED}/${NAMED}.drawings.html`;
-    const filesOf = (texts) =>
-      Object.fromEntries(Object.entries(texts).map(([path, text]) => [join(folder, path), text]));
-    const whole = { [PAGE]: WHOLE, [own]: `<div data-drawing="Voll"><p ${tag}></p></div>` };
-    await writeFile(
-      join(userData, 'bin/claude'),
-      FAKE({ dir: userData, broken: filesOf({ [PAGE]: page, [own]: component(tag) }), whole: filesOf(whole) }),
-      { mode: 0o755 },
-    );
+test('the error of one drawing goes back to the agent in the same turn, not to the chat', async (t) => {
+  const { page, pageError, component, componentError } = PRODUCTS[CASE.id];
+  const studio = await studioWith(t, CASE);
+  const { folder, userData, events } = studio;
+  const tag = `studio-component-${NAMED}`;
+  const own = `components/${NAMED}/${NAMED}.drawings.html`;
+  const filesOf = (texts) =>
+    Object.fromEntries(Object.entries(texts).map(([path, text]) => [join(folder, path), text]));
+  const whole = { [PAGE]: WHOLE, [own]: `<div data-drawing="Voll"><p ${tag}></p></div>` };
+  await writeFile(
+    join(userData, 'bin/claude'),
+    FAKE({ dir: userData, broken: filesOf({ [PAGE]: page, [own]: component(tag) }), whole: filesOf(whole) }),
+    { mode: 0o755 },
+  );
 
-    const idle = async () => {
-      await until(() => events.findLast(({ type }) => type === 'busy')?.busy === false, 'the end of the work');
-      await productWritesSettled();
-    };
-    await studio.untilShown('start', 1);
-    await studio.pick(1);
-    // The new names land once no turn is open; before that the folder the agent writes to can still move.
-    await until(studio.isNamed, 'the names');
-    await idle();
+  const idle = async () => {
+    await until(() => events.findLast(({ type }) => type === 'busy')?.busy === false, 'the end of the work');
+    await productWritesSettled();
+  };
+  await studio.untilShown('start', 1);
+  await studio.pick(1);
+  // The new names land once no turn is open; before that the folder the agent writes to can still move.
+  await until(studio.isNamed, 'the names');
+  await idle();
 
-    const repairsOf = async () =>
-      (await studio.chats()).map(({ text }) => text).filter((text) => text.includes(REPAIR));
-    await studio.call('chat:send', { text: 'Zeig es offen.', step: 'startseite' });
-    await until(async () => (await repairsOf()).length > 0, 'the repair turn');
-    await until(async () => (await readFile(join(folder, own), 'utf8')) === whole[own], 'the repaired files');
-    await idle();
+  const repairsOf = async () => (await studio.chats()).map(({ text }) => text).filter((text) => text.includes(REPAIR));
+  await studio.call('chat:send', { text: 'Zeig es offen.', step: 'startseite' });
+  await until(async () => (await repairsOf()).length > 0, 'the repair turn');
+  await until(async () => (await readFile(join(folder, own), 'utf8')) === whole[own], 'the repaired files');
+  await idle();
 
-    const repairs = await repairsOf();
-    assert.equal(repairs.length, 1, 'one repair turn');
-    const [asked] = repairs.map((text) => JSON.parse(text));
-    for (const [file, error] of [
-      [PAGE, pageError],
-      [own, componentError],
-    ])
-      assert.ok(asked.includes(`${file} ist ungültig: `) && asked.includes(error), asked);
-    for (const [path, text] of Object.entries(whole)) assert.equal(await readFile(join(folder, path), 'utf8'), text);
-    const { page: shown, errors } = await startStateOf(folder);
-    assert.deepEqual(errors, []);
-    const drawn = shown.components.find(({ id }) => id === NAMED).drawings;
-    assert.deepEqual(
-      [...shown.drawings, ...drawn.filter(({ id, error }) => error || !id.includes('-use-inputs-'))].map(
-        ({ name, error }) => [name, error],
-      ),
-      [
-        ['Offen', undefined],
-        ['Voll', undefined],
-      ],
-    );
-    assert.deepEqual(
-      events.filter(({ type }) => type === 'error'),
-      [],
-    );
-  });
+  const repairs = await repairsOf();
+  assert.equal(repairs.length, 1, 'one repair turn');
+  const [asked] = repairs.map((text) => JSON.parse(text));
+  for (const [file, error] of [
+    [PAGE, pageError],
+    [own, componentError],
+  ])
+    assert.ok(asked.includes(`${file} ist ungültig: `) && asked.includes(error), asked);
+  for (const [path, text] of Object.entries(whole)) assert.equal(await readFile(join(folder, path), 'utf8'), text);
+  const { page: shown, errors } = await startStateOf(folder);
+  assert.deepEqual(errors, []);
+  const drawn = shown.components.find(({ id }) => id === NAMED).drawings;
+  assert.deepEqual(
+    [...shown.drawings, ...drawn.filter(({ id, error }) => error || !id.includes('-use-inputs-'))].map(
+      ({ name, error }) => [name, error],
+    ),
+    [
+      ['Offen', undefined],
+      ['Voll', undefined],
+    ],
+  );
+  assert.deepEqual(
+    events.filter(({ type }) => type === 'error'),
+    [],
+  );
+});

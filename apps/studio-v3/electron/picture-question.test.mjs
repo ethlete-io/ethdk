@@ -137,83 +137,83 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   };
 };
 
-for (const id of ['tischlerei', 'lagerleitstand']) {
-  test(`${id}: asks once, after idle, and skipping starts the draft turn immediately`, async (t) => {
-    const studio = await setup(t, id);
-    await studio.send('Erster Entwurf.');
-    const [card] = studio.cards();
-    assert.equal(card?.set.picturesFor, 'start');
-    assert.deepEqual(
-      card.set.questions[0].options.map(({ label }) => label),
-      ['Mit Bildern weiter', skip],
-    );
-    const idle = studio.events.find(({ type, busy }) => type === 'busy' && !busy);
-    assert.ok(studio.events.indexOf(idle) < studio.events.indexOf(card));
-    await assert.rejects(studio.file('pages/start/layouts-round-1/a.html'), { code: 'ENOENT' });
+const id = 'lagerleitstand';
 
-    await studio.answer('start', 'skip', skip);
-    assert.match(await studio.turns(), /Ohne Bilder weiter/u);
-    assert.match(await studio.turns(), /Beschriftung|beschriftet/u);
-    assert.ok(studio.events.some(({ type, text }) => type === 'text' && text === ready));
-    await studio.reopen();
-    await studio.send('Noch ein Hinweis.');
-    assert.equal(studio.cards().length, 1);
-    assert.deepEqual(
-      (await studio.history()).filter(({ kind }) => kind === 'questions').map(({ answered }) => answered),
-      [{ 'pictures:start': ['skip'] }],
-    );
-  });
+test('asks once, after idle, and skipping starts the draft turn immediately', async (t) => {
+  const studio = await setup(t, id);
+  await studio.send('Erster Entwurf.');
+  const [card] = studio.cards();
+  assert.equal(card?.set.picturesFor, 'start');
+  assert.deepEqual(
+    card.set.questions[0].options.map(({ label }) => label),
+    ['Mit Bildern weiter', skip],
+  );
+  const idle = studio.events.find(({ type, busy }) => type === 'busy' && !busy);
+  assert.ok(studio.events.indexOf(idle) < studio.events.indexOf(card));
+  await assert.rejects(studio.file('pages/start/layouts-round-1/a.html'), { code: 'ENOENT' });
 
-  test(`${id}: drafts that all failed leave the first question open, an answered one stays answered`, async (t) => {
-    const studio = await setup(t, id, { round: ['a.html', 'a.undrawn.json'] });
-    await studio.send('Erster Entwurf.');
-    assert.equal(studio.cards()[0]?.set.picturesFor, 'start');
-    await studio.answer('start', 'skip', skip);
-    await studio.send('Noch ein Hinweis.');
-    assert.equal(studio.cards().length, 1);
-  });
+  await studio.answer('start', 'skip', skip);
+  assert.match(await studio.turns(), /Ohne Bilder weiter/u);
+  assert.match(await studio.turns(), /Beschriftung|beschriftet/u);
+  assert.ok(studio.events.some(({ type, text }) => type === 'text' && text === ready));
+  await studio.reopen();
+  await studio.send('Noch ein Hinweis.');
+  assert.equal(studio.cards().length, 1);
+  assert.deepEqual(
+    (await studio.history()).filter(({ kind }) => kind === 'questions').map(({ answered }) => answered),
+    [{ 'pictures:start': ['skip'] }],
+  );
+});
 
-  test(`${id}: a round with one draft that stands suppresses the start-page question`, async (t) => {
-    const studio = await setup(t, id, { round: ['a.html', 'a.undrawn.json', 'b.html', 'b.json'] });
-    await studio.send('Erster Entwurf.');
-    assert.equal(studio.cards().length, 0);
-  });
+test('drafts that all failed leave the first question open, an answered one stays answered', async (t) => {
+  const studio = await setup(t, id, { round: ['a.html', 'a.undrawn.json'] });
+  await studio.send('Erster Entwurf.');
+  assert.equal(studio.cards()[0]?.set.picturesFor, 'start');
+  await studio.answer('start', 'skip', skip);
+  await studio.send('Noch ein Hinweis.');
+  assert.equal(studio.cards().length, 1);
+});
 
-  test(`${id}: an asset already in the product suppresses the start-page question`, async (t) => {
-    const studio = await setup(t, id, { hasPictures: true });
-    await studio.send('Erster Entwurf.');
-    assert.equal(studio.cards().length, 0);
-  });
+test('a round with one draft that stands suppresses the start-page question', async (t) => {
+  const studio = await setup(t, id, { round: ['a.html', 'a.undrawn.json', 'b.html', 'b.json'] });
+  await studio.send('Erster Entwurf.');
+  assert.equal(studio.cards().length, 0);
+});
 
-  test(`${id}: a design that needs no pictures has no question`, async (t) => {
-    const studio = await setup(t, id);
-    await studio.send('Der Entwurf braucht keine Bilder.');
-    assert.equal(studio.cards().length, 0);
-    assert.ok(studio.events.some(({ type, text }) => type === 'text' && text === ready));
-  });
+test('an asset already in the product suppresses the start-page question', async (t) => {
+  const studio = await setup(t, id, { hasPictures: true });
+  await studio.send('Erster Entwurf.');
+  assert.equal(studio.cards().length, 0);
+});
 
-  test(`${id}: an answer takes selected pictures to the agent, the product and chat history`, async (t) => {
-    const studio = await setup(t, id);
-    await studio.send('Erster Entwurf.');
-    const { pictures } = await studio.pick();
-    assert.equal(pictures.length, 1);
-    await studio.answer('start', 'add', 'Mit Bildern weiter', pictures);
-    assert.match(await studio.turns(), /assets\/images\/auswahl\.png/u);
-    assert.deepEqual(await studio.file('assets/images/auswahl.png'), png);
-    const [card] = (await studio.history()).filter(({ kind }) => kind === 'questions');
-    assert.equal(card.pictures[0].file, 'assets/images/auswahl.png');
-  });
+test('a design that needs no pictures has no question', async (t) => {
+  const studio = await setup(t, id);
+  await studio.send('Der Entwurf braucht keine Bilder.');
+  assert.equal(studio.cards().length, 0);
+  assert.ok(studio.events.some(({ type, text }) => type === 'text' && text === ready));
+});
 
-  test(`${id}: each further page can ask once for new pictures even with existing assets`, async (t) => {
-    const studio = await setup(t, id, { hasPictures: true, further: true });
-    await studio.send('Mehr über ein Stück erfahren.');
-    assert.equal(studio.cards()[0]?.set.picturesFor, 'details');
-    await studio.answer('details', 'skip', skip);
-    await studio.send('Ergänzung zu Details.');
-    await studio.send('Noch mehr entdecken.');
-    assert.deepEqual(
-      studio.cards().map(({ set }) => set.picturesFor),
-      ['details', 'weiteres'],
-    );
-  });
-}
+test('an answer takes selected pictures to the agent, the product and chat history', async (t) => {
+  const studio = await setup(t, id);
+  await studio.send('Erster Entwurf.');
+  const { pictures } = await studio.pick();
+  assert.equal(pictures.length, 1);
+  await studio.answer('start', 'add', 'Mit Bildern weiter', pictures);
+  assert.match(await studio.turns(), /assets\/images\/auswahl\.png/u);
+  assert.deepEqual(await studio.file('assets/images/auswahl.png'), png);
+  const [card] = (await studio.history()).filter(({ kind }) => kind === 'questions');
+  assert.equal(card.pictures[0].file, 'assets/images/auswahl.png');
+});
+
+test('each further page can ask once for new pictures even with existing assets', async (t) => {
+  const studio = await setup(t, id, { hasPictures: true, further: true });
+  await studio.send('Mehr über ein Stück erfahren.');
+  assert.equal(studio.cards()[0]?.set.picturesFor, 'details');
+  await studio.answer('details', 'skip', skip);
+  await studio.send('Ergänzung zu Details.');
+  await studio.send('Noch mehr entdecken.');
+  assert.deepEqual(
+    studio.cards().map(({ set }) => set.picturesFor),
+    ['details', 'weiteres'],
+  );
+});

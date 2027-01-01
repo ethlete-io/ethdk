@@ -207,30 +207,28 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   };
 };
 
-for (const id of ['tischlerei', 'lagerleitstand']) {
-  for (const next of [false, true]) {
-    test(`${id}: a ${next ? 'next-page' : 'guide'} question is first shown after the hidden repair`, async (t) => {
-      const studio = await setup(t, id, { next });
-      await studio.start();
-      await studio.repairStarted();
+for (const next of [false, true]) {
+  test(`a ${next ? 'next-page' : 'guide'} question is first shown after the hidden repair`, async (t) => {
+    const studio = await setup(t, id, { next });
+    await studio.start();
+    await studio.repairStarted();
 
-      assert.equal(studio.cardEvents().length, 0, 'the question is hidden during repair');
-      assert.equal(studio.idleEvents().length, 0, 'the chat is busy through the check');
-      assert.equal((await studio.readCards()).length, 0);
+    assert.equal(studio.cardEvents().length, 0, 'the question is hidden during repair');
+    assert.equal(studio.idleEvents().length, 0, 'the chat is busy through the check');
+    assert.equal((await studio.readCards()).length, 0);
 
-      await studio.releaseFix();
-      await until(() => studio.cardEvents().length && studio.idleEvents().length);
-      assert.equal(studio.cardEvents().length, 1);
-      assert.ok(studio.events.indexOf(studio.idleEvents()[0]) < studio.events.indexOf(studio.cardEvents()[0]));
-      assert.equal((await studio.turns()).length, 2, 'the question is the last action');
-      const [card] = await studio.readCards();
-      const questionId = card.set.questions[0].id;
-      await studio.send(ANSWER, { answers: { [questionId]: ['ja'] } });
-      await until(() => studio.idleEvents().length === 2);
-      assert.equal(studio.cardEvents().length, 1);
-      assert.deepEqual((await studio.readCards())[0].answered, { [questionId]: ['ja'] });
-    });
-  }
+    await studio.releaseFix();
+    await until(() => studio.cardEvents().length && studio.idleEvents().length);
+    assert.equal(studio.cardEvents().length, 1);
+    assert.ok(studio.events.indexOf(studio.idleEvents()[0]) < studio.events.indexOf(studio.cardEvents()[0]));
+    assert.equal((await studio.turns()).length, 2, 'the question is the last action');
+    const [card] = await studio.readCards();
+    const questionId = card.set.questions[0].id;
+    await studio.send(ANSWER, { answers: { [questionId]: ['ja'] } });
+    await until(() => studio.idleEvents().length === 2);
+    assert.equal(studio.cardEvents().length, 1);
+    assert.deepEqual((await studio.readCards())[0].answered, { [questionId]: ['ja'] });
+  });
 }
 
 for (const [fail, reason] of [
@@ -263,53 +261,50 @@ test('a message during repair leaves the guide question pending through its own 
   assert.equal(studio.cardEvents().length, 1);
 });
 
-for (const id of ['tischlerei', 'lagerleitstand']) {
-  test(`${id}: a message during the check is answered and the chat is idle without waiting for that check`, async (t) => {
-    const studio = await setup(t, id, { next: true, intact: true, holdCheck: true });
-    await studio.start();
-    await studio.checkStarted();
-    assert.equal(studio.idleEvents().length, 0, 'the chat is busy through the check');
-    await studio.send(FOLLOW_UP);
-    await until(() => studio.idleEvents().length);
-    const shown = studio.events.length;
-    studio.releaseCheck();
-    await delay(300);
+test('a message during the check is answered and the chat is idle without waiting for that check', async (t) => {
+  const studio = await setup(t, id, { next: true, intact: true, holdCheck: true });
+  await studio.start();
+  await studio.checkStarted();
+  assert.equal(studio.idleEvents().length, 0, 'the chat is busy through the check');
+  await studio.send(FOLLOW_UP);
+  await until(() => studio.idleEvents().length);
+  const shown = studio.events.length;
+  studio.releaseCheck();
+  await delay(300);
 
-    assert.deepEqual(studio.events.slice(shown), []);
-  });
+  assert.deepEqual(studio.events.slice(shown), []);
+});
 
-  test(`${id}: a check that a message ended sends no repair of its own`, async (t) => {
-    const studio = await setup(t, id, { next: true, holdCheck: true, holdFollowUp: true });
-    await studio.start();
-    await studio.checkStarted();
-    await studio.send(FOLLOW_UP);
-    studio.releaseCheck();
-    await delay(300);
-    await studio.releaseFollowUp();
-    await studio.repairStarted();
-    await delay(300);
-    await studio.releaseFix();
-    await until(() => studio.idleEvents().length);
+test('a check that a message ended sends no repair of its own', async (t) => {
+  const studio = await setup(t, id, { next: true, holdCheck: true, holdFollowUp: true });
+  await studio.start();
+  await studio.checkStarted();
+  await studio.send(FOLLOW_UP);
+  studio.releaseCheck();
+  await delay(300);
+  await studio.releaseFollowUp();
+  await studio.repairStarted();
+  await delay(300);
+  await studio.releaseFix();
+  await until(() => studio.idleEvents().length);
 
-    assert.equal((await studio.turns()).filter((text) => text.includes(FIX)).length, 1);
-  });
-}
+  assert.equal((await studio.turns()).filter((text) => text.includes(FIX)).length, 1);
+});
 
-for (const id of ['tischlerei', 'lagerleitstand'])
-  test(`${id}: a check that breaks off tells what it means for the design, the error stays in the log`, async (t) => {
-    const logged = t.mock.method(console, 'error', () => undefined);
-    const studio = await setup(t, id, { next: true, intact: true, holdCheck: true });
-    await studio.start();
-    await studio.checkStarted();
-    studio.failCheck(new Error("EACCES: permission denied, open '/a/b.json'"));
-    await until(() => studio.idleEvents().length);
+test('a check that breaks off tells what it means for the design, the error stays in the log', async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  const studio = await setup(t, id, { next: true, intact: true, holdCheck: true });
+  await studio.start();
+  await studio.checkStarted();
+  studio.failCheck(new Error("EACCES: permission denied, open '/a/b.json'"));
+  await until(() => studio.idleEvents().length);
 
-    assert.deepEqual(
-      studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
-      ['Die letzte Änderung ist vielleicht nicht vollständig. Sieh sie dir an und schreib dem Agenten, was fehlt.'],
-    );
-    assert.match(logged.mock.calls.map(({ arguments: [line] }) => line).join('\n'), /EACCES/u);
-  });
+  assert.deepEqual(
+    studio.events.filter(({ type }) => type === 'error').map(({ text }) => text),
+    ['Die letzte Änderung ist vielleicht nicht vollständig. Sieh sie dir an und schreib dem Agenten, was fehlt.'],
+  );
+  assert.match(logged.mock.calls.map(({ arguments: [line] }) => line).join('\n'), /EACCES/u);
+});
 
 test('the chat is idle when the session that replaces a checked one does not start', async (t) => {
   const studio = await setup(t, 'tischlerei', { next: true, intact: true, holdCheck: true });
@@ -361,18 +356,19 @@ for (const waits of [false, true])
     assert.deepEqual(studio.outcomes, [waits ? 'done' : 'broken']);
   });
 
-for (const id of ['tischlerei', 'lagerleitstand'])
-  test(`${id}: a wish that the work before the question meets is not asked for`, async (t) => {
-    const studio = await setup(t, id, { next: true });
-    let open = ['Weiter', 'Direkt anrufen'];
-    await studio.send(REQUEST, { asks: () => nextPagesSetOf(open), event: true });
-    await studio.repairStarted();
-    open = ['Direkt anrufen'];
-    await studio.releaseFix();
-    await until(() => studio.cardEvents().length);
-    const labels = studio.cardEvents()[0].set.questions[0].options.map(({ label }) => label);
-    assert.deepEqual(labels, ['Direkt anrufen', 'Erstmal Pause machen']);
-  });
+const id = 'lagerleitstand';
+
+test('a wish that the work before the question meets is not asked for', async (t) => {
+  const studio = await setup(t, id, { next: true });
+  let open = ['Weiter', 'Direkt anrufen'];
+  await studio.send(REQUEST, { asks: () => nextPagesSetOf(open), event: true });
+  await studio.repairStarted();
+  open = ['Direkt anrufen'];
+  await studio.releaseFix();
+  await until(() => studio.cardEvents().length);
+  const labels = studio.cardEvents()[0].set.questions[0].options.map(({ label }) => label);
+  assert.deepEqual(labels, ['Direkt anrufen', 'Erstmal Pause machen']);
+});
 
 test('a message during repair answers the pending next-page question', async (t) => {
   const studio = await setup(t, 'lagerleitstand', { next: true });

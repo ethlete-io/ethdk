@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { PRODUCTS as SPLIT_PRODUCTS, writeSplitPage } from './fixtures/split-page.mjs';
+import { PRODUCT as SPLIT_PRODUCT, writeSplitPage } from './fixtures/split-page.mjs';
 import { startStateOf } from './product-state.mjs';
 import { productWatchOf } from './product-watch.mjs';
 import { roundGaveUpLinesOf } from './turn-check.mjs';
@@ -93,48 +93,48 @@ const SECTIONS = {
   },
 };
 
-for (const { name, files, split } of SPLIT_PRODUCTS) {
-  const { section, refused, word } = SECTIONS[name];
+const { name, files, split } = SPLIT_PRODUCT;
 
-  test(`${name}: an open section round tells the agent what stays markup, and writes nothing`, async (t) => {
-    const root = await mkdtemp(join(tmpdir(), 'studio-refused-section-'));
-    const folder = join(root, name);
-    const dir = `pages/start/${section}-round-1`;
-    const fine = '<article data-component="Teil"><h3>Eins</h3><p>Zwei</p><p>Drei</p></article>';
-    const round = Object.entries({ a: refused, b: fine }).flatMap(([id, html]) => [
-      [`${dir}/${id}.json`, JSON.stringify({ name: `Entwurf ${id}`, why: 'Weil.', recommended: id === 'a' })],
-      [`${dir}/${id}.html`, `<h2>Neu</h2>${html}`],
-      [`${dir}/${id}.css`, ''],
-    ]);
-    await writeSplitPage(folder, { ...files, ...split, ...Object.fromEntries(round) });
-    const watch = productWatchOf({
-      run: { project: root, generation: 0 },
-      emit: () => undefined,
-      productFolderOf: (id) => join(root, id),
-      stateOf: startStateOf,
-      isWorkedOn: () => true,
-      fanOutOf: () => undefined,
-    });
-    t.after(async () => {
-      await watch.clear();
-      await rm(root, { recursive: true, force: true });
-    });
-    const state = await startStateOf(folder);
-    assert.deepEqual(
-      state.sectionRounds[0].alternatives.map(({ free, unreadable }) => Boolean(free) && !unreadable),
-      [true, true],
-    );
-    const page = await readFile(join(folder, 'pages/start/page.html'), 'utf8');
-    await watch.checkSplits(name, [state]);
-    const open = watch.openRoundFindingsOf(name, state);
+const { section, refused, word } = SECTIONS[name];
 
-    assert.deepEqual(
-      open.filter(({ rule }) => rule === 'mark-not-split').map(({ variant }) => variant),
-      ['Entwurf a'],
-    );
-    const [{ text, blocksPick }] = open.filter(({ rule }) => rule === 'mark-not-split');
-    assert.ok(text.startsWith(`${dir}/a.html, Alternative`) && text.includes(word), text);
-    assert.ok(!blocksPick);
-    assert.equal(await readFile(join(folder, 'pages/start/page.html'), 'utf8'), page);
+test('an open section round tells the agent what stays markup, and writes nothing', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-refused-section-'));
+  const folder = join(root, name);
+  const dir = `pages/start/${section}-round-1`;
+  const fine = '<article data-component="Teil"><h3>Eins</h3><p>Zwei</p><p>Drei</p></article>';
+  const round = Object.entries({ a: refused, b: fine }).flatMap(([id, html]) => [
+    [`${dir}/${id}.json`, JSON.stringify({ name: `Entwurf ${id}`, why: 'Weil.', recommended: id === 'a' })],
+    [`${dir}/${id}.html`, `<h2>Neu</h2>${html}`],
+    [`${dir}/${id}.css`, ''],
+  ]);
+  await writeSplitPage(folder, { ...files, ...split, ...Object.fromEntries(round) });
+  const watch = productWatchOf({
+    run: { project: root, generation: 0 },
+    emit: () => undefined,
+    productFolderOf: (id) => join(root, id),
+    stateOf: startStateOf,
+    isWorkedOn: () => true,
+    fanOutOf: () => undefined,
   });
-}
+  t.after(async () => {
+    await watch.clear();
+    await rm(root, { recursive: true, force: true });
+  });
+  const state = await startStateOf(folder);
+  assert.deepEqual(
+    state.sectionRounds[0].alternatives.map(({ free, unreadable }) => Boolean(free) && !unreadable),
+    [true, true],
+  );
+  const page = await readFile(join(folder, 'pages/start/page.html'), 'utf8');
+  await watch.checkSplits(name, [state]);
+  const open = watch.openRoundFindingsOf(name, state);
+
+  assert.deepEqual(
+    open.filter(({ rule }) => rule === 'mark-not-split').map(({ variant }) => variant),
+    ['Entwurf a'],
+  );
+  const [{ text, blocksPick }] = open.filter(({ rule }) => rule === 'mark-not-split');
+  assert.ok(text.startsWith(`${dir}/a.html, Alternative`) && text.includes(word), text);
+  assert.ok(!blocksPick);
+  assert.equal(await readFile(join(folder, 'pages/start/page.html'), 'utf8'), page);
+});

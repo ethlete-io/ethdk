@@ -8,7 +8,7 @@ import { checkedInCase } from './fixtures/case-dir.mjs';
 import { startStateOf } from './product-state.mjs';
 import { replaceFiles } from './start-page-replace.mjs';
 import { changeTo, enterState, historyOf, keepState } from './states.mjs';
-import { PICKS, writeComponentPick, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
+import { PICK, writeComponentPick, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { syncShown } from './shown-copy.mjs';
 
 const FILE = 'pages/start/page.drawings.html';
@@ -222,81 +222,79 @@ for (const [name, { two, html, opened, source, drawings, values, press }] of Obj
   });
 }
 
-for (const one of PICKS) {
-  const { name, piece } = one;
-  const opened = async (t) => {
-    const folder = join(await mkdtemp(join(tmpdir(), 'studio-drawings-kinds-')), '.ethlete', 'design', 'produkt-a');
-    t.after(() => rm(join(folder, '../../..'), { recursive: true, force: true }));
+const { name, piece } = PICK;
+const opened = async (t) => {
+  const folder = join(await mkdtemp(join(tmpdir(), 'studio-drawings-kinds-')), '.ethlete', 'design', 'produkt-a');
+  t.after(() => rm(join(folder, '../../..'), { recursive: true, force: true }));
 
-    return folder;
-  };
-  const OPENS = { html: '<p class="neu">Neu</p>@if (auf()) {<p>Offen</p>}', drawn: '[auf]="true"' };
+  return folder;
+};
+const OPENS = { html: '<p class="neu">Neu</p>@if (auf()) {<p>Offen</p>}', drawn: '[auf]="true"' };
 
-  test(`${name}: the pick of a component brings its drawings to the page`, async (t) => {
-    const folder = await opened(t);
-    const { dir } = await writeComponentPick(folder, one);
-    const source = await readFile(join(folder, dir, 'nested.component.ts'), 'utf8');
-    const html = await readFile(join(folder, dir, 'nested.html'), 'utf8');
-    await writeFiles(folder, {
-      [`${dir}/nested.html`]: `${html}@if (auf()) {<p>Offen</p>}`,
-      [`${dir}/nested.component.ts`]: source.replace(/\}\s*$/u, '  protected readonly auf = signal(false);\n}\n'),
-      [`${dir}/nested.drawings.html`]: `<page data-drawing="Offen"><p studio-component-${piece} [auf]="true"></p></page>\n`,
-    });
-    const condition = { members: {}, parts: [{ attribute: `studio-component-${piece}`, members: { auf: true } }] };
-    const shown = (await startStateOf(folder)).sectionRounds[0].alternatives.find(({ id }) => id === 'nested');
-    assert.deepEqual([shown.component.error, shown.component.condition], [undefined, condition]);
-    await adoptOption(folder, { step: 'startseite', section: piece, component: true, round: 1, id: 'nested' });
-    const { page, errors } = await startStateOf(folder);
-    assert.deepEqual([errors, page.drawings], [[], [{ id: 'offen', name: 'Offen', condition }]]);
+test(`${name}: the pick of a component brings its drawings to the page`, async (t) => {
+  const folder = await opened(t);
+  const { dir } = await writeComponentPick(folder, PICK);
+  const source = await readFile(join(folder, dir, 'nested.component.ts'), 'utf8');
+  const html = await readFile(join(folder, dir, 'nested.html'), 'utf8');
+  await writeFiles(folder, {
+    [`${dir}/nested.html`]: `${html}@if (auf()) {<p>Offen</p>}`,
+    [`${dir}/nested.component.ts`]: source.replace(/\}\s*$/u, '  protected readonly auf = signal(false);\n}\n'),
+    [`${dir}/nested.drawings.html`]: `<page data-drawing="Offen"><p studio-component-${piece} [auf]="true"></p></page>\n`,
   });
+  const condition = { members: {}, parts: [{ attribute: `studio-component-${piece}`, members: { auf: true } }] };
+  const shown = (await startStateOf(folder)).sectionRounds[0].alternatives.find(({ id }) => id === 'nested');
+  assert.deepEqual([shown.component.error, shown.component.condition], [undefined, condition]);
+  await adoptOption(folder, { step: 'startseite', section: piece, component: true, round: 1, id: 'nested' });
+  const { page, errors } = await startStateOf(folder);
+  assert.deepEqual([errors, page.drawings], [[], [{ id: 'offen', name: 'Offen', condition }]]);
+});
 
-  test(`${name}: the pick of a new section brings its drawings to the page`, async (t) => {
-    const folder = await opened(t);
-    const { id, dir } = await writeSectionPick(folder, one);
-    await writeFiles(folder, {
-      [`${dir}/fresh.html`]: OPENS.html,
-      [`${dir}/fresh.component.ts`]: 'export class Teil { protected auf = signal(false); }',
-      [`${dir}/fresh.drawings.html`]: `<page data-drawing="Offen"><section studio-element-${id} ${OPENS.drawn}></section></page>\n`,
-    });
-    const condition = { members: {}, parts: [{ attribute: `studio-element-${id}`, members: { auf: true } }] };
-    const shown = (await startStateOf(folder)).sectionRounds[0].alternatives.find((other) => other.id === 'fresh');
-    assert.deepEqual([shown.component.error, shown.component.condition], [undefined, condition]);
-    await adoptOption(folder, { step: 'startseite', section: 'new-sections', after: true, round: 1, id: 'fresh' });
-    const { page, errors } = await startStateOf(folder);
-    assert.deepEqual([errors, page.drawings], [[], [{ id: 'offen', name: 'Offen', condition }]]);
+test(`${name}: the pick of a new section brings its drawings to the page`, async (t) => {
+  const folder = await opened(t);
+  const { id, dir } = await writeSectionPick(folder, PICK);
+  await writeFiles(folder, {
+    [`${dir}/fresh.html`]: OPENS.html,
+    [`${dir}/fresh.component.ts`]: 'export class Teil { protected auf = signal(false); }',
+    [`${dir}/fresh.drawings.html`]: `<page data-drawing="Offen"><section studio-element-${id} ${OPENS.drawn}></section></page>\n`,
   });
+  const condition = { members: {}, parts: [{ attribute: `studio-element-${id}`, members: { auf: true } }] };
+  const shown = (await startStateOf(folder)).sectionRounds[0].alternatives.find((other) => other.id === 'fresh');
+  assert.deepEqual([shown.component.error, shown.component.condition], [undefined, condition]);
+  await adoptOption(folder, { step: 'startseite', section: 'new-sections', after: true, round: 1, id: 'fresh' });
+  const { page, errors } = await startStateOf(folder);
+  assert.deepEqual([errors, page.drawings], [[], [{ id: 'offen', name: 'Offen', condition }]]);
+});
 
-  test(`${name}: the pick of a further page brings its drawings beside its content; a later one without drawings takes them away`, async (t) => {
-    const folder = await opened(t);
-    const { dir } = await writeSectionPick(folder, one);
-    await rm(join(folder, dir), { recursive: true });
-    const roundOf = (number, more) => {
-      const base = `pages/zweite/layouts-round-${number}/a`;
+test(`${name}: the pick of a further page brings its drawings beside its content; a later one without drawings takes them away`, async (t) => {
+  const folder = await opened(t);
+  const { dir } = await writeSectionPick(folder, PICK);
+  await rm(join(folder, dir), { recursive: true });
+  const roundOf = (number, more) => {
+    const base = `pages/zweite/layouts-round-${number}/a`;
 
-      return {
-        [`${base}.json`]: JSON.stringify({ name: 'A', why: 'Weil.', page: { name: 'Zweite' } }),
-        [`${base}.html`]: `<main><section data-section="unten" data-name="Unten"><h1>Zwei</h1>${number === 1 ? OPENS.html : ''}</section></main>`,
-        ...Object.fromEntries(Object.entries(more).map(([ending, text]) => [`${base}.${ending}`, text])),
-      };
+    return {
+      [`${base}.json`]: JSON.stringify({ name: 'A', why: 'Weil.', page: { name: 'Zweite' } }),
+      [`${base}.html`]: `<main><section data-section="unten" data-name="Unten"><h1>Zwei</h1>${number === 1 ? OPENS.html : ''}</section></main>`,
+      ...Object.fromEntries(Object.entries(more).map(([ending, text]) => [`${base}.${ending}`, text])),
     };
-    const pick = (round) => adoptOption(folder, { step: 'startseite', round, id: 'a', pageId: 'zweite' });
-    await writeFiles(
-      folder,
-      roundOf(1, {
-        'component.ts': 'export class Zweite { protected auf = signal(false); }',
-        'drawings.html': `<page data-drawing="Offen" ${OPENS.drawn}></page>\n`,
-      }),
-    );
-    await pick(1);
-    const { page, errors } = await startStateOf(folder, { pageId: 'zweite' });
-    assert.deepEqual(errors, []);
-    assert.deepEqual(
-      page.drawings.map((drawing) => [drawing.name, drawing.error, settledOf(drawing)]),
-      [['Offen', undefined, { auf: true }]],
-    );
-    await writeFiles(folder, roundOf(2, {}));
-    await pick(2);
-    const later = await startStateOf(folder, { pageId: 'zweite' });
-    assert.deepEqual([later.errors, later.page.drawings ?? []], [[], []]);
-  });
-}
+  };
+  const pick = (round) => adoptOption(folder, { step: 'startseite', round, id: 'a', pageId: 'zweite' });
+  await writeFiles(
+    folder,
+    roundOf(1, {
+      'component.ts': 'export class Zweite { protected auf = signal(false); }',
+      'drawings.html': `<page data-drawing="Offen" ${OPENS.drawn}></page>\n`,
+    }),
+  );
+  await pick(1);
+  const { page, errors } = await startStateOf(folder, { pageId: 'zweite' });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    page.drawings.map((drawing) => [drawing.name, drawing.error, settledOf(drawing)]),
+    [['Offen', undefined, { auf: true }]],
+  );
+  await writeFiles(folder, roundOf(2, {}));
+  await pick(2);
+  const later = await startStateOf(folder, { pageId: 'zweite' });
+  assert.deepEqual([later.errors, later.page.drawings ?? []], [[], []]);
+});

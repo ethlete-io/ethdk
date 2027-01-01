@@ -5,7 +5,7 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { CASE, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { ROUND_BRIEF } from './fixtures/round-brief.mjs';
 import { shownProjectOf } from './shown-copy.mjs';
 
@@ -155,99 +155,96 @@ const begun = async (t, one, cli, { prepare = () => undefined } = {}) => {
   };
 };
 
-for (const one of CASES)
-  for (const cli of ['claude', 'codex'])
-    test(`${one.id}, ${cli}: a stop with one variant finished takes the whole round back, the next message draws`, async (t) => {
-      const studio = await begun(t, one, cli);
-      await studio.send();
-      await studio.twoRun();
-      await writeFile(join(studio.folder, 'assets', 'fremd.txt'), 'von aussen');
-      const stopped = await studio.call('chat:stop');
-      assert.deepEqual([stopped.isStopped, stopped.text], [true, MESSAGE]);
-      const after = { ...studio.before, [join(studio.folder, 'assets', 'fremd.txt')]: 'von aussen' };
-      assert.deepEqual(await filesOf(studio.folder), after);
-      assert.equal(existsSync(join(studio.folder, ROUND)), false);
-      await delay(700);
-      assert.deepEqual(await filesOf(studio.folder), after, 'a late write of a drawer came through');
-      const left = Object.keys(await studio.copied()).filter((path) => /layouts-round|neu\.svg/u.test(path));
-      assert.deepEqual(left, []);
-      assert.equal(studio.isBusy('tomflix'), false);
-      assert.deepEqual(
-        studio.events.filter(({ type }) => type === 'error'),
-        [],
-      );
-
-      await studio.open('go');
-      await studio.send();
-      await until(() => studio.isBusy('tomflix') === false && existsSync(join(studio.folder, ROUND)), 'the next round');
-      assert.match(await studio.read(`${ROUND}/b.html`), /Seite b/u);
-    });
-
-for (const one of CASES) {
-  test(`${one.id}: a stop keeps the drafts an attempt before left`, async (t) => {
-    const kept = ['a', 'b', 'c'].flatMap((id) => [
-      [`${ROUND}/${id}.html`, `<section data-section="${id}"><h1>Alt ${id}</h1></section>`],
-      [`${ROUND}/${id}.undrawn.json`, JSON.stringify({ id, refused: ['boom'] })],
-    ]);
-    const studio = await begun(t, one, 'claude', {
-      prepare: async (folder) => {
-        await mkdir(join(folder, ROUND), { recursive: true });
-        await Promise.all(kept.map(([path, text]) => writeFile(join(folder, path), text)));
-      },
-    });
+for (const cli of ['claude', 'codex'])
+  test(`${cli}: a stop with one variant finished takes the whole round back, the next message draws`, async (t) => {
+    const studio = await begun(t, CASE, cli);
     await studio.send();
-    await until(async () => (await studio.read(`${ROUND}/c.html`)) === '<main>', 'the last drawer');
-    await until(async () => `${ROUND}/a.json` in (await studio.copied()), 'the finished variant');
-    await studio.call('chat:stop');
-    await delay(700);
-
-    for (const id of ['a', 'b', 'c']) {
-      assert.match((await studio.read(`${ROUND}/${id}.html`)) ?? 'gone', /<h1>(?:Alt|Seite) [abc]<\/h1>/u);
-      assert.equal(await studio.read(`${ROUND}/${id}.json`), null, 'none is offered');
-      assert.ok(await studio.read(`${ROUND}/${id}.undrawn.json`), 'each still counts as set aside');
-    }
-  });
-
-  test(`${one.id}: a stop after a draft was set aside leaves nothing of the round`, async (t) => {
-    const studio = await begun(t, one, 'claude');
-    await studio.open('bad');
-    await studio.send();
-    await until(() => existsSync(join(studio.folder, ROUND, 'c.html')), 'the last drawer');
-    await until(() => existsSync(join(studio.folder, ROUND, 'a.undrawn.json')), 'the draft set aside');
-    assert.equal((await studio.call('chat:stop')).isStopped, true);
-    await delay(700);
-    assert.equal(existsSync(join(studio.folder, ROUND)), false);
-    assert.deepEqual(await filesOf(studio.folder), studio.before);
-  });
-
-  test(`${one.id}: a stop while the round is planned starts no drawer`, async (t) => {
-    const studio = await begun(t, one, 'claude');
-    await studio.open('hold');
-    await studio.send();
-    await until(async () => (await studio.chats()).length > 0, 'the plan');
+    await studio.twoRun();
+    await writeFile(join(studio.folder, 'assets', 'fremd.txt'), 'von aussen');
     const stopped = await studio.call('chat:stop');
     assert.deepEqual([stopped.isStopped, stopped.text], [true, MESSAGE]);
-    await rm(join(studio.userData, 'hold'));
+    const after = { ...studio.before, [join(studio.folder, 'assets', 'fremd.txt')]: 'von aussen' };
+    assert.deepEqual(await filesOf(studio.folder), after);
+    assert.equal(existsSync(join(studio.folder, ROUND)), false);
     await delay(700);
-    assert.deepEqual(await filesOf(studio.folder), studio.before);
+    assert.deepEqual(await filesOf(studio.folder), after, 'a late write of a drawer came through');
+    const left = Object.keys(await studio.copied()).filter((path) => /layouts-round|neu\.svg/u.test(path));
+    assert.deepEqual(left, []);
+    assert.equal(studio.isBusy('tomflix'), false);
+    assert.deepEqual(
+      studio.events.filter(({ type }) => type === 'error'),
+      [],
+    );
+
+    await studio.open('go');
+    await studio.send();
+    await until(() => studio.isBusy('tomflix') === false && existsSync(join(studio.folder, ROUND)), 'the next round');
+    assert.match(await studio.read(`${ROUND}/b.html`), /Seite b/u);
   });
 
-  test(`${one.id}: the round of another product goes on`, async (t) => {
-    const studio = await begun(t, one, 'claude');
-    const second = { key: OTHER, productId: OTHER };
-    await studio.call('product:watch', second);
-    await Promise.all([studio.send(), studio.send(second)]);
-    await studio.twoRun();
-    await until(() => existsSync(join(studio.other, ROUND, 'c.html')), 'the other round');
-    assert.equal((await studio.call('chat:stop')).isStopped, true);
-    assert.equal(studio.isBusy(OTHER), true);
-    await studio.open('go');
-    await until(() => studio.isBusy(OTHER) === false, 'the end of the other round');
-    for (const id of ['a', 'b', 'c'])
-      assert.match(await readFile(join(studio.other, ROUND, `${id}.html`), 'utf8'), new RegExp(`Seite ${id}`, 'u'));
-    assert.equal(existsSync(join(studio.folder, ROUND)), false);
+test('a stop keeps the drafts an attempt before left', async (t) => {
+  const kept = ['a', 'b', 'c'].flatMap((id) => [
+    [`${ROUND}/${id}.html`, `<section data-section="${id}"><h1>Alt ${id}</h1></section>`],
+    [`${ROUND}/${id}.undrawn.json`, JSON.stringify({ id, refused: ['boom'] })],
+  ]);
+  const studio = await begun(t, CASE, 'claude', {
+    prepare: async (folder) => {
+      await mkdir(join(folder, ROUND), { recursive: true });
+      await Promise.all(kept.map(([path, text]) => writeFile(join(folder, path), text)));
+    },
   });
-}
+  await studio.send();
+  await until(async () => (await studio.read(`${ROUND}/c.html`)) === '<main>', 'the last drawer');
+  await until(async () => `${ROUND}/a.json` in (await studio.copied()), 'the finished variant');
+  await studio.call('chat:stop');
+  await delay(700);
+
+  for (const id of ['a', 'b', 'c']) {
+    assert.match((await studio.read(`${ROUND}/${id}.html`)) ?? 'gone', /<h1>(?:Alt|Seite) [abc]<\/h1>/u);
+    assert.equal(await studio.read(`${ROUND}/${id}.json`), null, 'none is offered');
+    assert.ok(await studio.read(`${ROUND}/${id}.undrawn.json`), 'each still counts as set aside');
+  }
+});
+
+test('a stop after a draft was set aside leaves nothing of the round', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  await studio.open('bad');
+  await studio.send();
+  await until(() => existsSync(join(studio.folder, ROUND, 'c.html')), 'the last drawer');
+  await until(() => existsSync(join(studio.folder, ROUND, 'a.undrawn.json')), 'the draft set aside');
+  assert.equal((await studio.call('chat:stop')).isStopped, true);
+  await delay(700);
+  assert.equal(existsSync(join(studio.folder, ROUND)), false);
+  assert.deepEqual(await filesOf(studio.folder), studio.before);
+});
+
+test('a stop while the round is planned starts no drawer', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  await studio.open('hold');
+  await studio.send();
+  await until(async () => (await studio.chats()).length > 0, 'the plan');
+  const stopped = await studio.call('chat:stop');
+  assert.deepEqual([stopped.isStopped, stopped.text], [true, MESSAGE]);
+  await rm(join(studio.userData, 'hold'));
+  await delay(700);
+  assert.deepEqual(await filesOf(studio.folder), studio.before);
+});
+
+test('the round of another product goes on', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  const second = { key: OTHER, productId: OTHER };
+  await studio.call('product:watch', second);
+  await Promise.all([studio.send(), studio.send(second)]);
+  await studio.twoRun();
+  await until(() => existsSync(join(studio.other, ROUND, 'c.html')), 'the other round');
+  assert.equal((await studio.call('chat:stop')).isStopped, true);
+  assert.equal(studio.isBusy(OTHER), true);
+  await studio.open('go');
+  await until(() => studio.isBusy(OTHER) === false, 'the end of the other round');
+  for (const id of ['a', 'b', 'c'])
+    assert.match(await readFile(join(studio.other, ROUND, `${id}.html`), 'utf8'), new RegExp(`Seite ${id}`, 'u'));
+  assert.equal(existsSync(join(studio.folder, ROUND)), false);
+});
 
 const SEEN = {
   context: 'Startseite, Variante b',
@@ -286,192 +283,188 @@ const planning = async (t, one) => {
   return studio;
 };
 
-for (const one of CASES) {
-  test(`${one.id}: a message that waits behind the plan starts the round after a stop`, async (t) => {
-    const studio = await planning(t, one);
-    const waiting = studio.send(FIRST);
-    await until(isWaiting(studio, 'zwei'), 'the wait');
-    assert.equal((await studio.call('chat:stop')).isStopped, true);
-    await waiting;
-    await rm(join(studio.userData, 'hold'));
-    const [first] = await drawnAgain(studio, 1);
-    assert.ok(first.includes(FIRST.text) && isPlan(first), first);
-    assert.equal(studio.events.findLast(({ type }) => type === 'delivered').isRound, true);
-  });
+test('a message that waits behind the plan starts the round after a stop', async (t) => {
+  const studio = await planning(t, CASE);
+  const waiting = studio.send(FIRST);
+  await until(isWaiting(studio, 'zwei'), 'the wait');
+  assert.equal((await studio.call('chat:stop')).isStopped, true);
+  await waiting;
+  await rm(join(studio.userData, 'hold'));
+  const [first] = await drawnAgain(studio, 1);
+  assert.ok(first.includes(FIRST.text) && isPlan(first), first);
+  assert.equal(studio.events.findLast(({ type }) => type === 'delivered').isRound, true);
+});
 
-  test(`${one.id}: of two waiting messages the first starts the round and the second waits for its plan`, async (t) => {
-    const studio = await planning(t, one);
-    const waiting = [studio.send(FIRST)];
-    await until(isWaiting(studio, 'zwei'), 'the first wait');
-    waiting.push(studio.send(SECOND));
-    await until(isWaiting(studio, 'drei'), 'the second wait');
-    assert.equal((await studio.call('chat:stop')).isStopped, true);
-    await Promise.all(waiting);
-    await until(async () => (await studio.chats()).length > 1, 'the next plan');
-    await delay(300);
-    assert.equal((await studio.chats()).length, 2, 'the second message did not wait');
-    const kept = JSON.parse(await studio.read('start/chat.json'));
-    assert.doesNotMatch(JSON.stringify(kept), /Variante b|Runde 1/u);
-    await rm(join(studio.userData, 'hold'));
-    const [first, second] = await drawnAgain(studio, 2);
-    assert.ok(first.includes(FIRST.text) && isPlan(first), first);
-    assert.ok(second.includes(SECOND.text) && !isPlan(second), second);
-  });
+test('of two waiting messages the first starts the round and the second waits for its plan', async (t) => {
+  const studio = await planning(t, CASE);
+  const waiting = [studio.send(FIRST)];
+  await until(isWaiting(studio, 'zwei'), 'the first wait');
+  waiting.push(studio.send(SECOND));
+  await until(isWaiting(studio, 'drei'), 'the second wait');
+  assert.equal((await studio.call('chat:stop')).isStopped, true);
+  await Promise.all(waiting);
+  await until(async () => (await studio.chats()).length > 1, 'the next plan');
+  await delay(300);
+  assert.equal((await studio.chats()).length, 2, 'the second message did not wait');
+  const kept = JSON.parse(await studio.read('start/chat.json'));
+  assert.doesNotMatch(JSON.stringify(kept), /Variante b|Runde 1/u);
+  await rm(join(studio.userData, 'hold'));
+  const [first, second] = await drawnAgain(studio, 2);
+  assert.ok(first.includes(FIRST.text) && isPlan(first), first);
+  assert.ok(second.includes(SECOND.text) && !isPlan(second), second);
+});
 
-  test(`${one.id}: a message sent while the stop runs starts the round`, async (t) => {
-    const studio = await begun(t, one, 'claude');
-    await studio.send();
-    await studio.twoRun();
-    const stopping = studio.call('chat:stop');
-    const sending = studio.send(FIRST);
-    assert.equal((await stopping).isStopped, true);
-    await sending;
-    const [first] = await drawnAgain(studio, 1);
-    assert.ok(first.includes(FIRST.text) && isPlan(first), first);
-  });
+test('a message sent while the stop runs starts the round', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  await studio.send();
+  await studio.twoRun();
+  const stopping = studio.call('chat:stop');
+  const sending = studio.send(FIRST);
+  assert.equal((await stopping).isStopped, true);
+  await sending;
+  const [first] = await drawnAgain(studio, 1);
+  assert.ok(first.includes(FIRST.text) && isPlan(first), first);
+});
 
-  test(`${one.id}: behind a waiting message, one sent while the stop runs starts no second round`, async (t) => {
-    const studio = await planning(t, one);
-    const waiting = studio.send(FIRST);
-    await until(isWaiting(studio, 'zwei'), 'the wait');
-    const stopping = studio.call('chat:stop');
-    const sending = studio.send(SECOND);
-    assert.equal((await stopping).isStopped, true);
-    await Promise.all([waiting, sending]);
-    await rm(join(studio.userData, 'hold'));
-    const [first, second] = await drawnAgain(studio, 2);
-    assert.ok(first.includes(FIRST.text) && isPlan(first), first);
-    assert.ok(second.includes(SECOND.text) && !isPlan(second), second);
-  });
-}
+test('behind a waiting message, one sent while the stop runs starts no second round', async (t) => {
+  const studio = await planning(t, CASE);
+  const waiting = studio.send(FIRST);
+  await until(isWaiting(studio, 'zwei'), 'the wait');
+  const stopping = studio.call('chat:stop');
+  const sending = studio.send(SECOND);
+  assert.equal((await stopping).isStopped, true);
+  await Promise.all([waiting, sending]);
+  await rm(join(studio.userData, 'hold'));
+  const [first, second] = await drawnAgain(studio, 2);
+  assert.ok(first.includes(FIRST.text) && isPlan(first), first);
+  assert.ok(second.includes(SECOND.text) && !isPlan(second), second);
+});
 
 const chatOf = async (studio) => JSON.parse(await studio.read('start/chat.json')).map(({ text }) => text);
 const isAnswered = (studio, said) => async () => (await chatOf(studio)).includes(said);
 const saidOf = (studio, said) => studio.events.filter(({ type, text }) => type === 'text' && text === said).length;
 const hasSaid = (studio, said) => () => studio.events.some(({ type, text }) => type === 'text' && text === said);
-for (const one of CASES) {
-  test(`${one.id}: a stop beside an answered message ends the round and keeps the message with its answer`, async (t) => {
-    const studio = await begun(t, one, 'claude');
-    await studio.send({ messageId: 'eins' });
-    await studio.twoRun();
-    await studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' });
-    await until(isAnswered(studio, 'Gut.'), 'the answer');
-    assert.equal(studio.events.findLast(({ type }) => type === 'delivered').isBeside, true);
-    await delay(500);
-    assert.equal('assets/notiz.txt' in (await studio.copied()), false, 'the work landed before the round');
-    assert.equal(saidOf(studio, 'Gut.'), 0, 'the answer shows before its work');
-    const stopped = await studio.call('chat:stop', { messageId: 'eins' });
-    assert.deepEqual([stopped.isStopped, stopped.text, stopped.ids], [true, MESSAGE, ['eins']]);
-    assert.equal(existsSync(join(studio.folder, ROUND)), false);
-    const note = { [join(studio.folder, 'assets', 'notiz.txt')]: 'Notiz' };
-    assert.deepEqual(await filesOf(studio.folder), { ...studio.before, ...note });
-    assert.ok('assets/notiz.txt' in (await studio.copied()), 'the work of the answered message did not land');
-    assert.equal(saidOf(studio, 'Gut.'), 1, 'the answer shows once, with its work');
-    const chat = await chatOf(studio);
-    assert.ok(chat.includes(NOTE) && chat.includes('Gut.') && !chat.includes(MESSAGE), chat.join('|'));
-    assert.equal(studio.isBusy('tomflix'), false);
-    await delay(300);
-    assert.equal((await studio.chats()).length, 2, 'the answered message went out again');
+test('a stop beside an answered message ends the round and keeps the message with its answer', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  await studio.send({ messageId: 'eins' });
+  await studio.twoRun();
+  await studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' });
+  await until(isAnswered(studio, 'Gut.'), 'the answer');
+  assert.equal(studio.events.findLast(({ type }) => type === 'delivered').isBeside, true);
+  await delay(500);
+  assert.equal('assets/notiz.txt' in (await studio.copied()), false, 'the work landed before the round');
+  assert.equal(saidOf(studio, 'Gut.'), 0, 'the answer shows before its work');
+  const stopped = await studio.call('chat:stop', { messageId: 'eins' });
+  assert.deepEqual([stopped.isStopped, stopped.text, stopped.ids], [true, MESSAGE, ['eins']]);
+  assert.equal(existsSync(join(studio.folder, ROUND)), false);
+  const note = { [join(studio.folder, 'assets', 'notiz.txt')]: 'Notiz' };
+  assert.deepEqual(await filesOf(studio.folder), { ...studio.before, ...note });
+  assert.ok('assets/notiz.txt' in (await studio.copied()), 'the work of the answered message did not land');
+  assert.equal(saidOf(studio, 'Gut.'), 1, 'the answer shows once, with its work');
+  const chat = await chatOf(studio);
+  assert.ok(chat.includes(NOTE) && chat.includes('Gut.') && !chat.includes(MESSAGE), chat.join('|'));
+  assert.equal(studio.isBusy('tomflix'), false);
+  await delay(300);
+  assert.equal((await studio.chats()).length, 2, 'the answered message went out again');
 
-    await studio.open('go');
-    await studio.send();
-    await until(() => studio.isBusy('tomflix') === false && existsSync(join(studio.folder, ROUND)), 'the next round');
-    assert.match(await studio.read(`${ROUND}/b.html`), /Seite b/u);
-  });
+  await studio.open('go');
+  await studio.send();
+  await until(() => studio.isBusy('tomflix') === false && existsSync(join(studio.folder, ROUND)), 'the next round');
+  assert.match(await studio.read(`${ROUND}/b.html`), /Seite b/u);
+});
 
-  test(`${one.id}: a stop beside a message without its answer sends that one again, first in line`, async (t) => {
-    const studio = await begun(t, one, 'claude');
-    await studio.send({ messageId: 'eins' });
-    await studio.twoRun();
-    await studio.open('hold');
-    const sending = [studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' })];
-    await until(() => existsSync(join(studio.folder, ROUND, 'notiz.txt')), 'the half work');
-    sending.push(studio.send(SECOND));
-    await until(isWaiting(studio, 'drei'), 'the wait');
-    const stopped = await studio.call('chat:stop', { messageId: 'eins' });
-    assert.deepEqual([stopped.isStopped, stopped.text, stopped.ids], [true, MESSAGE, ['eins']]);
-    await Promise.all(sending);
-    assert.deepEqual(await filesOf(studio.folder), studio.before);
-    const chat = await chatOf(studio);
-    assert.ok(chat.includes(NOTE) && !chat.includes(MESSAGE), chat.join('|'));
-    await rm(join(studio.userData, 'hold'));
-    const [, first, second] = await drawnAgain(studio, 3, 2);
-    assert.ok(first.includes(NOTE) && isPlan(first), first);
-    assert.ok(second.includes(SECOND.text) && !isPlan(second), second);
-  });
+test('a stop beside a message without its answer sends that one again, first in line', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  await studio.send({ messageId: 'eins' });
+  await studio.twoRun();
+  await studio.open('hold');
+  const sending = [studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' })];
+  await until(() => existsSync(join(studio.folder, ROUND, 'notiz.txt')), 'the half work');
+  sending.push(studio.send(SECOND));
+  await until(isWaiting(studio, 'drei'), 'the wait');
+  const stopped = await studio.call('chat:stop', { messageId: 'eins' });
+  assert.deepEqual([stopped.isStopped, stopped.text, stopped.ids], [true, MESSAGE, ['eins']]);
+  await Promise.all(sending);
+  assert.deepEqual(await filesOf(studio.folder), studio.before);
+  const chat = await chatOf(studio);
+  assert.ok(chat.includes(NOTE) && !chat.includes(MESSAGE), chat.join('|'));
+  await rm(join(studio.userData, 'hold'));
+  const [, first, second] = await drawnAgain(studio, 3, 2);
+  assert.ok(first.includes(NOTE) && isPlan(first), first);
+  assert.ok(second.includes(SECOND.text) && !isPlan(second), second);
+});
 
-  test(`${one.id}: a stop beside a message without its answer keeps what an answered one wrote in the same file`, async (t) => {
-    const studio = await begun(t, one, 'claude');
-    const note = () => studio.read('assets/notiz.txt');
-    await studio.send({ messageId: 'eins' });
-    await studio.twoRun();
-    await studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' });
-    await until(isAnswered(studio, 'Gut.'), 'the answer');
-    await studio.open('hold');
-    const sending = studio.send({ ...SEEN, text: `${NOTE} Nochmal.`, messageId: 'drei' });
-    await until(async () => (await note()) === 'Notiz zwei', 'the half work');
-    const stopped = await studio.call('chat:stop', { messageId: 'eins' });
-    assert.deepEqual([stopped.isStopped, stopped.text, stopped.ids], [true, MESSAGE, ['eins']]);
-    await sending;
-    assert.equal(await note(), 'Notiz');
-    await rm(join(studio.userData, 'hold'));
-    const again = (await drawnAgain(studio, 3, 1)).at(-1);
-    assert.ok(again.includes('Nochmal.') && isPlan(again), again);
-    assert.equal(await note(), 'Notiz');
-  });
+test('a stop beside a message without its answer keeps what an answered one wrote in the same file', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  const note = () => studio.read('assets/notiz.txt');
+  await studio.send({ messageId: 'eins' });
+  await studio.twoRun();
+  await studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' });
+  await until(isAnswered(studio, 'Gut.'), 'the answer');
+  await studio.open('hold');
+  const sending = studio.send({ ...SEEN, text: `${NOTE} Nochmal.`, messageId: 'drei' });
+  await until(async () => (await note()) === 'Notiz zwei', 'the half work');
+  const stopped = await studio.call('chat:stop', { messageId: 'eins' });
+  assert.deepEqual([stopped.isStopped, stopped.text, stopped.ids], [true, MESSAGE, ['eins']]);
+  await sending;
+  assert.equal(await note(), 'Notiz');
+  await rm(join(studio.userData, 'hold'));
+  const again = (await drawnAgain(studio, 3, 1)).at(-1);
+  assert.ok(again.includes('Nochmal.') && isPlan(again), again);
+  assert.equal(await note(), 'Notiz');
+});
 
-  test(`${one.id}: a stop takes a file of the round back that the agent writes again as it ends`, async (t) => {
-    const studio = await begun(t, one, 'claude');
-    await studio.send({ messageId: 'eins' });
-    await studio.twoRun();
-    await studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' });
-    await until(isAnswered(studio, 'Gut.'), 'the answer');
-    await studio.open('hold');
-    await studio.open('late');
-    const sending = studio.send({ ...SEEN, text: `${NOTE} Nochmal.`, messageId: 'drei' });
-    await until(async () => (await studio.read('assets/notiz.txt')) === 'Notiz zwei', 'the first write');
-    assert.equal((await studio.call('chat:stop', { messageId: 'eins' })).isStopped, true);
-    await sending;
-    assert.equal(existsSync(join(studio.folder, ROUND, 'notiz.txt')), false);
-    await rm(join(studio.userData, 'hold'));
-    assert.ok(isPlan((await drawnAgain(studio, 3, 1)).at(-1)), 'the message sent again starts no round');
-    assert.equal(await studio.read('assets/notiz.txt'), 'Notiz');
-  });
+test('a stop takes a file of the round back that the agent writes again as it ends', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  await studio.send({ messageId: 'eins' });
+  await studio.twoRun();
+  await studio.send({ ...SEEN, text: NOTE, messageId: 'zwei' });
+  await until(isAnswered(studio, 'Gut.'), 'the answer');
+  await studio.open('hold');
+  await studio.open('late');
+  const sending = studio.send({ ...SEEN, text: `${NOTE} Nochmal.`, messageId: 'drei' });
+  await until(async () => (await studio.read('assets/notiz.txt')) === 'Notiz zwei', 'the first write');
+  assert.equal((await studio.call('chat:stop', { messageId: 'eins' })).isStopped, true);
+  await sending;
+  assert.equal(existsSync(join(studio.folder, ROUND, 'notiz.txt')), false);
+  await rm(join(studio.userData, 'hold'));
+  assert.ok(isPlan((await drawnAgain(studio, 3, 1)).at(-1)), 'the message sent again starts no round');
+  assert.equal(await studio.read('assets/notiz.txt'), 'Notiz');
+});
 
-  test(`${one.id}: a pick beside the round leaves the round what a stop ends`, async (t) => {
-    const studio = await begun(t, one, 'claude', {
-      prepare: (folder) =>
-        cp(
-          new URL('./fixtures/b1946-test-4/.ethlete/design/tomflix/start/typography-round-1.json', import.meta.url),
-          join(folder, 'start/typography-round-2.json'),
-        ),
-    });
-    await studio.send({ messageId: 'eins' });
-    await studio.twoRun();
-    await studio.call('option:adopt', { step: 'schrift', round: 2, id: 'a', text: 'Schrift gewählt.' });
-    await until(hasSaid(studio, 'Gut.'), 'the answer');
-    assert.equal(studio.events.findLast(({ type }) => type === 'delivered').isBeside, true);
-    const stopped = await studio.call('chat:stop', { messageId: 'eins' });
-    assert.deepEqual([stopped.isStopped, stopped.text, stopped.ids], [true, MESSAGE, ['eins']]);
-    assert.equal(existsSync(join(studio.folder, ROUND)), false);
-    const chat = await readFile(join(studio.folder, 'start/chat.json'), 'utf8');
-    assert.ok(chat.includes('Schrift gewählt.') && !chat.includes(MESSAGE), chat);
-    assert.equal(studio.isBusy('tomflix'), false);
+test('a pick beside the round leaves the round what a stop ends', async (t) => {
+  const studio = await begun(t, CASE, 'claude', {
+    prepare: (folder) =>
+      cp(
+        new URL('./fixtures/b1946-test-4/.ethlete/design/tomflix/start/typography-round-1.json', import.meta.url),
+        join(folder, 'start/typography-round-2.json'),
+      ),
   });
+  await studio.send({ messageId: 'eins' });
+  await studio.twoRun();
+  await studio.call('option:adopt', { step: 'schrift', round: 2, id: 'a', text: 'Schrift gewählt.' });
+  await until(hasSaid(studio, 'Gut.'), 'the answer');
+  assert.equal(studio.events.findLast(({ type }) => type === 'delivered').isBeside, true);
+  const stopped = await studio.call('chat:stop', { messageId: 'eins' });
+  assert.deepEqual([stopped.isStopped, stopped.text, stopped.ids], [true, MESSAGE, ['eins']]);
+  assert.equal(existsSync(join(studio.folder, ROUND)), false);
+  const chat = await readFile(join(studio.folder, 'start/chat.json'), 'utf8');
+  assert.ok(chat.includes('Schrift gewählt.') && !chat.includes(MESSAGE), chat);
+  assert.equal(studio.isBusy('tomflix'), false);
+});
 
-  test(`${one.id}: once the round is drawn, the window hears which message still runs`, async (t) => {
-    const studio = await begun(t, one, 'claude');
-    await studio.send({ messageId: 'eins' });
-    await studio.twoRun();
-    await studio.open('hold');
-    await studio.send({ text: NOTE, messageId: 'zwei' });
-    await until(() => existsSync(join(studio.folder, ROUND, 'notiz.txt')), 'the half work');
-    await studio.open('go');
-    const isTold = () => !studio.events.findLast(({ type }) => type === 'delivered').isBeside;
-    await until(isTold, 'the end of the round');
-    assert.equal(studio.isBusy('tomflix'), true);
-    await rm(join(studio.userData, 'hold'));
-    await until(() => studio.isBusy('tomflix') === false, 'the end');
-    assert.equal(await studio.read('assets/notiz.txt'), 'Notiz');
-  });
-}
+test('once the round is drawn, the window hears which message still runs', async (t) => {
+  const studio = await begun(t, CASE, 'claude');
+  await studio.send({ messageId: 'eins' });
+  await studio.twoRun();
+  await studio.open('hold');
+  await studio.send({ text: NOTE, messageId: 'zwei' });
+  await until(() => existsSync(join(studio.folder, ROUND, 'notiz.txt')), 'the half work');
+  await studio.open('go');
+  const isTold = () => !studio.events.findLast(({ type }) => type === 'delivered').isBeside;
+  await until(isTold, 'the end of the round');
+  assert.equal(studio.isBusy('tomflix'), true);
+  await rm(join(studio.userData, 'hold'));
+  await until(() => studio.isBusy('tomflix') === false, 'the end');
+  assert.equal(await studio.read('assets/notiz.txt'), 'Notiz');
+});

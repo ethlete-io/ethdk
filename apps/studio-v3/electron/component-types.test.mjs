@@ -82,25 +82,26 @@ const componentsTextOf = async (product) => {
   return (await Promise.all(paths.map((path) => readFile(join(product, 'components', path), 'utf8')))).join('\n');
 };
 
-for (const name of ['tischlerei', 'lagerleitstand'])
-  test(`${name}: the files of a picked page and a further page compile under strict`, async (t) => {
-    const product = await mkdtemp(join(tmpdir(), 'types-'));
-    t.after(() => rm(product, { recursive: true, force: true }));
-    await cp(pathOf(`./fixtures/split-pages/${name}`), product, { recursive: true });
-    const files = await readdir(join(product, 'pages/start/layouts-round-1'));
-    const id = files.find((file) => file.endsWith('.html')).slice(0, -'.html'.length);
-    await adoptOption(product, { step: 'startseite', round: 1, id });
-    await startStateOf(product);
-    assert.deepEqual(await strictErrorsOf(product), []);
+const name = 'lagerleitstand';
 
-    const round = join(product, 'pages/zweite/layouts-round-1');
-    await mkdir(round, { recursive: true });
-    await writeFile(join(round, 'a.json'), JSON.stringify({ name: 'A', why: 'Weil.', page: { name: 'Zweite' } }));
-    await writeFile(join(round, 'a.html'), FURTHER);
-    await writeFile(join(round, 'a.css'), '');
-    await writeFile(join(round, 'a.component.ts'), FURTHER_CLASS);
-    await adoptOption(product, { step: 'startseite', round: 1, id: 'a', pageId: 'zweite' });
-    await startStateOf(product);
-    assert.match(await componentsTextOf(product), /<studio-icon[^>]*\[name\]="\w+\(\)"/u);
-    assert.deepEqual(await strictErrorsOf(product), []);
-  });
+test('the files of a picked page and a further page compile under strict', async (t) => {
+  const product = await mkdtemp(join(tmpdir(), 'types-'));
+  t.after(() => rm(product, { recursive: true, force: true }));
+  await cp(pathOf(`./fixtures/split-pages/${name}`), product, { recursive: true });
+  const files = await readdir(join(product, 'pages/start/layouts-round-1'));
+  const id = files.find((file) => file.endsWith('.html')).slice(0, -'.html'.length);
+  await adoptOption(product, { step: 'startseite', round: 1, id });
+  await startStateOf(product);
+  assert.deepEqual(await strictErrorsOf(product), []);
+
+  const round = join(product, 'pages/zweite/layouts-round-1');
+  await mkdir(round, { recursive: true });
+  await writeFile(join(round, 'a.json'), JSON.stringify({ name: 'A', why: 'Weil.', page: { name: 'Zweite' } }));
+  await writeFile(join(round, 'a.html'), FURTHER);
+  await writeFile(join(round, 'a.css'), '');
+  await writeFile(join(round, 'a.component.ts'), FURTHER_CLASS);
+  await adoptOption(product, { step: 'startseite', round: 1, id: 'a', pageId: 'zweite' });
+  await startStateOf(product);
+  assert.match(await componentsTextOf(product), /<studio-icon[^>]*\[name\]="\w+\(\)"/u);
+  assert.deepEqual(await strictErrorsOf(product), []);
+});

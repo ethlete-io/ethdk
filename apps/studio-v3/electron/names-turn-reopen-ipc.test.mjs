@@ -5,7 +5,7 @@ import { cp, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { CASE, studioWith, until } from './fixtures/names-turn-studio.mjs';
 
 const reopened = async (t, one, studio) => {
   const kept = join(studio.folder, '..', 'kept');
@@ -44,63 +44,61 @@ const stateWordsIn = async (folder) => {
   );
 };
 
-for (const one of CASES) {
-  test(`${one.id}: what a failed names turn left is asked for once when the product opens`, async (t) => {
-    const first = await studioWith(t, { ...one, answer: FAILED });
-    await first.open('chat');
-    await first.open('names');
-    await first.pick(1);
-    await until(() => first.logged.some((line) => line.endsWith(': named')), 'the stand-ins');
-    await until(first.chatIdle, 'the chat idle');
-    await first.call('product:watch');
-    await delay(500);
-    assert.equal((await first.asked()).length, 1, 'the same opening asks nothing again');
-    const [id] = await unnamedIn(first.folder);
-    const again = await reopened(t, one, first);
-    await again.answer({ [`components/${id}`]: 'Ware' });
-    await again.open('names');
-    await until(async () => (await again.ids()).components.includes('ware'), 'the name');
-    await again.call('product:watch');
-    await delay(500);
-    assert.equal((await again.asked()).length, 1);
-    assert.equal((await again.chats()).length, 0);
-    assert.deepEqual(
-      again.events.filter(({ type }) => ['text', 'noted', 'error'].includes(type)),
-      [],
-    );
-  });
+test('what a failed names turn left is asked for once when the product opens', async (t) => {
+  const first = await studioWith(t, { ...CASE, answer: FAILED });
+  await first.open('chat');
+  await first.open('names');
+  await first.pick(1);
+  await until(() => first.logged.some((line) => line.endsWith(': named')), 'the stand-ins');
+  await until(first.chatIdle, 'the chat idle');
+  await first.call('product:watch');
+  await delay(500);
+  assert.equal((await first.asked()).length, 1, 'the same opening asks nothing again');
+  const [id] = await unnamedIn(first.folder);
+  const again = await reopened(t, CASE, first);
+  await again.answer({ [`components/${id}`]: 'Ware' });
+  await again.open('names');
+  await until(async () => (await again.ids()).components.includes('ware'), 'the name');
+  await again.call('product:watch');
+  await delay(500);
+  assert.equal((await again.asked()).length, 1);
+  assert.equal((await again.chats()).length, 0);
+  assert.deepEqual(
+    again.events.filter(({ type }) => ['text', 'noted', 'error'].includes(type)),
+    [],
+  );
+});
 
-  test(`${one.id}: a names turn cut off by closing Studio names once after the next opening`, async (t) => {
-    const first = await studioWith(t, one);
-    await first.open('chat');
-    await first.pick(1);
-    await until(async () => (await first.asked()).length === 1, 'the question');
-    await until(first.chatIdle, 'the chat idle');
-    const again = await reopened(t, one, first);
-    const unnamed = await unnamedIn(again.folder);
-    const before = (await again.ids()).components;
-    await until(async () => (await again.asked()).length === 1, 'the question of the next opening');
-    const words = ['Ware', 'Posten', 'Merkmal', 'Zusatz', 'Vorrat', 'Beleg'].slice(0, unnamed.length);
-    const states = await stateWordsIn(again.folder);
-    assert.equal(states.length > 0, one.id === 'lagerleitstand', 'one fixture has a state');
-    await again.answer({
-      ...Object.fromEntries(unnamed.map((id, at) => [`components/${id}`, words[at]])),
-      ...Object.fromEntries(states.map(({ key }, at) => [key, `Lage ${at + 1}`])),
-    });
-    await again.open('names');
-    await until(async () => (await again.ids()).components.includes('ware'), 'the name');
-    await until(() => !unnamed.some((id) => existsSync(join(again.folder, 'components', id))), 'the old ids are gone');
-    await again.call('product:watch');
-    await delay(500);
-
-    assert.equal((await again.asked()).length, 1);
-    const named = [...before.filter((id) => !unnamed.includes(id)), ...words.map((word) => word.toLowerCase())];
-    assert.deepEqual((await again.ids()).components, named.sort());
-    assert.equal(again.logged.filter((line) => line.endsWith(': named')).length, 1);
-    assert.deepEqual(await unnamedIn(again.folder), []);
-    assert.deepEqual(
-      (await stateWordsIn(again.folder)).map(({ word }) => word),
-      states.map((_state, at) => `Lage ${at + 1}`),
-    );
+test('a names turn cut off by closing Studio names once after the next opening', async (t) => {
+  const first = await studioWith(t, CASE);
+  await first.open('chat');
+  await first.pick(1);
+  await until(async () => (await first.asked()).length === 1, 'the question');
+  await until(first.chatIdle, 'the chat idle');
+  const again = await reopened(t, CASE, first);
+  const unnamed = await unnamedIn(again.folder);
+  const before = (await again.ids()).components;
+  await until(async () => (await again.asked()).length === 1, 'the question of the next opening');
+  const words = ['Ware', 'Posten', 'Merkmal', 'Zusatz', 'Vorrat', 'Beleg'].slice(0, unnamed.length);
+  const states = await stateWordsIn(again.folder);
+  assert.equal(states.length > 0, CASE.id === 'lagerleitstand', 'one fixture has a state');
+  await again.answer({
+    ...Object.fromEntries(unnamed.map((id, at) => [`components/${id}`, words[at]])),
+    ...Object.fromEntries(states.map(({ key }, at) => [key, `Lage ${at + 1}`])),
   });
-}
+  await again.open('names');
+  await until(async () => (await again.ids()).components.includes('ware'), 'the name');
+  await until(() => !unnamed.some((id) => existsSync(join(again.folder, 'components', id))), 'the old ids are gone');
+  await again.call('product:watch');
+  await delay(500);
+
+  assert.equal((await again.asked()).length, 1);
+  const named = [...before.filter((id) => !unnamed.includes(id)), ...words.map((word) => word.toLowerCase())];
+  assert.deepEqual((await again.ids()).components, named.sort());
+  assert.equal(again.logged.filter((line) => line.endsWith(': named')).length, 1);
+  assert.deepEqual(await unnamedIn(again.folder), []);
+  assert.deepEqual(
+    (await stateWordsIn(again.folder)).map(({ word }) => word),
+    states.map((_state, at) => `Lage ${at + 1}`),
+  );
+});

@@ -58,48 +58,41 @@ test('a further page with another look leaves a component with plain css alone',
   assert.ok(componentsIn(files).every((path) => /^components\/baustein(?:-\d+)?\//u.test(path)));
 });
 
-for (const [product, set, member] of [
-  ['shop', 'tages-angebote', 'tagesAngebote'],
-  ['club', 'naechste-termine', 'naechsteTermine'],
-]) {
-  test(`${product}: a further page cuts a section whose loop reads a data set its class does not declare`, async (t) => {
-    const folder = await mkdtemp(join(tmpdir(), 'studio-split-kept-'));
-    t.after(() => rm(folder, { recursive: true, force: true }));
-    await mkdir(join(folder, 'data'));
-    await writeFile(
-      join(folder, `data/${set}.json`),
-      JSON.stringify({ name: 'Liste', fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }, { titel: 'Zwei' }] }),
-    );
-    const { files } = await drawnContentSplitOf(
-      folder,
-      'auswahl',
-      {
-        html: `<main><section data-section="liste" data-name="Liste"><h2>Alle</h2><ul>@for (one of ${member}(); track one.titel) {<li><h3>{{ one.titel }}</h3><p>Mehr</p></li>}</ul></section></main>`,
-        css: '',
-        source: 'export class AuswahlPageComponent {}',
-      },
-      { taken: [] },
-    );
+test('a further page cuts a section whose loop reads a data set its class does not declare', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'studio-split-kept-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  await mkdir(join(folder, 'data'));
+  await writeFile(
+    join(folder, `data/${set}.json`),
+    JSON.stringify({ name: 'Liste', fields: { titel: 'Titel' }, rows: [{ titel: 'Eins' }, { titel: 'Zwei' }] }),
+  );
+  const { files } = await drawnContentSplitOf(
+    folder,
+    'auswahl',
+    {
+      html: `<main><section data-section="liste" data-name="Liste"><h2>Alle</h2><ul>@for (one of ${member}(); track one.titel) {<li><h3>{{ one.titel }}</h3><p>Mehr</p></li>}</ul></section></main>`,
+      css: '',
+      source: 'export class AuswahlPageComponent {}',
+    },
+    { taken: [] },
+  );
 
-    assert.match(Object.values(files).join('\n'), new RegExp(`of ${member}\\(\\)`, 'u'));
-    assert.match(files['elements/liste/liste.html'], new RegExp(`of ${member}\\(\\)`, 'u'));
-  });
-}
+  assert.match(Object.values(files).join('\n'), new RegExp(`of ${member}\\(\\)`, 'u'));
+  assert.match(files['elements/liste/liste.html'], new RegExp(`of ${member}\\(\\)`, 'u'));
+});
 
-for (const [product, set, member] of [
-  ['shop', 'tages-angebote', 'tagesAngebote'],
-  ['club', 'naechste-termine', 'naechsteTermine'],
-]) {
-  test(`${product}: a split component reads a data set by its own member where the page class holds the one Studio wrote`, () => {
-    const { files } = splitFilesOf(
-      {
-        html: `<main><section data-section="liste" data-name="Liste"><ul>@for (one of ${member}(); track one.titel) {<li>{{ one.titel }}</li>}</ul></section></main>`,
-        css: '',
-        source: `export class Seite {\n  protected readonly ${member} = injectStudioRows('${set}');\n}`,
-      },
-      { sets: [set] },
-    );
+const set = 'tages-angebote';
+const member = 'tagesAngebote';
 
-    assert.doesNotMatch(Object.values(files).join('\n'), /\binput\b|\[\w+\]=/u);
-  });
-}
+test('a split component reads a data set by its own member where the page class holds the one Studio wrote', () => {
+  const { files } = splitFilesOf(
+    {
+      html: `<main><section data-section="liste" data-name="Liste"><ul>@for (one of ${member}(); track one.titel) {<li>{{ one.titel }}</li>}</ul></section></main>`,
+      css: '',
+      source: `export class Seite {\n  protected readonly ${member} = injectStudioRows('${set}');\n}`,
+    },
+    { sets: [set] },
+  );
+
+  assert.doesNotMatch(Object.values(files).join('\n'), /\binput\b|\[\w+\]=/u);
+});

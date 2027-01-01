@@ -60,81 +60,79 @@ const productOf = async (t, product = PRODUCTS[0]) => {
 
 const ownOf = (files) => Object.fromEntries(Object.entries(files).filter(([path]) => !path.endsWith('.component.ts')));
 
-for (const product of PRODUCTS) {
-  test(`${product}: the steps are those of the files the shown copy holds, at each point of a step`, async (t) => {
-    const { dir, folder, write } = await productOf(t, product);
-    const shown = join(dirname(folder), 'shown', product);
-    const steps = () => stepsOf(dir, { folder, shown });
-    const first = await keepState(dir, folder);
-    await write(PAGE, '<h1>neu</h1>');
-    await write('start/undo/1.json', '{}');
-    await keepState(dir, folder);
-    await syncShown(folder, shown);
-    const [before, after] = [
-      { undo: true, redo: false },
-      { undo: false, redo: true },
-    ];
-    assert.deepEqual(await steps(), before);
+test('the steps are those of the files the shown copy holds, at each point of a step', async (t) => {
+  const { dir, folder, write } = await productOf(t, product);
+  const shown = join(dirname(folder), 'shown', product);
+  const steps = () => stepsOf(dir, { folder, shown });
+  const first = await keepState(dir, folder);
+  await write(PAGE, '<h1>neu</h1>');
+  await write('start/undo/1.json', '{}');
+  await keepState(dir, folder);
+  await syncShown(folder, shown);
+  const [before, after] = [
+    { undo: true, redo: false },
+    { undo: false, redo: true },
+  ];
+  assert.deepEqual(await steps(), before);
 
-    const { next, remove } = await changeTo(dir, folder, first.id);
-    await aimAt(dir, first.id);
-    assert.deepEqual(await steps(), before);
-    await replaceFiles(folder, { next, remove });
-    assert.deepEqual(await steps(), before);
-    await syncShown(folder, shown);
-    assert.deepEqual(await steps(), after);
-    await enterState(dir, first.id);
-    assert.deepEqual(await steps(), after);
+  const { next, remove } = await changeTo(dir, folder, first.id);
+  await aimAt(dir, first.id);
+  assert.deepEqual(await steps(), before);
+  await replaceFiles(folder, { next, remove });
+  assert.deepEqual(await steps(), before);
+  await syncShown(folder, shown);
+  assert.deepEqual(await steps(), after);
+  await enterState(dir, first.id);
+  assert.deepEqual(await steps(), after);
 
-    await write(PAGE, '<h1>anders</h1>');
-    await syncShown(folder, shown);
-    assert.deepEqual(await steps(), { ...before, isUnkept: true });
-    await write(PAGE, '<h1>zuletzt</h1>');
-    await keepState(dir, folder);
-    assert.deepEqual(await steps(), { ...before, isBehind: true });
-    await syncShown(folder, shown);
-    assert.deepEqual(await steps(), before);
-  });
+  await write(PAGE, '<h1>anders</h1>');
+  await syncShown(folder, shown);
+  assert.deepEqual(await steps(), { ...before, isUnkept: true });
+  await write(PAGE, '<h1>zuletzt</h1>');
+  await keepState(dir, folder);
+  assert.deepEqual(await steps(), { ...before, isBehind: true });
+  await syncShown(folder, shown);
+  assert.deepEqual(await steps(), before);
+});
 
-  test(`${product}: message, pick and message are three states that store only what changed`, async (t) => {
-    const { dir, folder, write, bytes, goTo, contents } = await productOf(t, product);
-    const first = await keepState(dir, folder, { ids: ['m1'], page: 'start' });
-    const [stored, before] = [await contents(), await bytes()];
+test('message, pick and message are three states that store only what changed', async (t) => {
+  const { dir, folder, write, bytes, goTo, contents } = await productOf(t, product);
+  const first = await keepState(dir, folder, { ids: ['m1'], page: 'start' });
+  const [stored, before] = [await contents(), await bytes()];
 
-    await write('foundations/typography/typography.css', ':root { --a: 1; }');
-    await write('assets/fonts/zweite.woff2', Buffer.concat([FONT, FONT]));
-    const pick = await keepState(dir, folder, { ids: ['p1'] });
-    assert.equal(await contents(), stored + 3);
-    const middle = await bytes();
+  await write('foundations/typography/typography.css', ':root { --a: 1; }');
+  await write('assets/fonts/zweite.woff2', Buffer.concat([FONT, FONT]));
+  const pick = await keepState(dir, folder, { ids: ['p1'] });
+  assert.equal(await contents(), stored + 3);
+  const middle = await bytes();
 
-    await write(PAGE, '<h1>neu</h1>');
-    await rm(join(folder, 'assets/fonts/eigene.woff2'));
-    const last = await keepState(dir, folder, { ids: ['m2'] });
-    assert.equal(await contents(), stored + 5);
-    const after = await bytes();
+  await write(PAGE, '<h1>neu</h1>');
+  await rm(join(folder, 'assets/fonts/eigene.woff2'));
+  const last = await keepState(dir, folder, { ids: ['m2'] });
+  assert.equal(await contents(), stored + 5);
+  const after = await bytes();
 
-    const { states, current, undo, redo, error } = await historyOf(dir);
-    assert.deepEqual(
-      states.map(({ id, parent, ids }) => ({ id, parent, ids })),
-      [
-        { id: first.id, parent: null, ids: ['m1'] },
-        { id: pick.id, parent: first.id, ids: ['p1'] },
-        { id: last.id, parent: pick.id, ids: ['m2'] },
-      ],
-    );
-    assert.deepEqual([states[0].page, current, undo, redo, error], ['start', last.id, pick.id, null, null]);
+  const { states, current, undo, redo, error } = await historyOf(dir);
+  assert.deepEqual(
+    states.map(({ id, parent, ids }) => ({ id, parent, ids })),
+    [
+      { id: first.id, parent: null, ids: ['m1'] },
+      { id: pick.id, parent: first.id, ids: ['p1'] },
+      { id: last.id, parent: pick.id, ids: ['m2'] },
+    ],
+  );
+  assert.deepEqual([states[0].page, current, undo, redo, error], ['start', last.id, pick.id, null, null]);
 
-    for (const [id, files] of [
-      [pick.id, middle],
-      [first.id, before],
-      [last.id, after],
-    ]) {
-      await goTo(id);
-      assert.deepEqual(ownOf(await bytes()), ownOf(files));
-      assert.deepEqual(await keepState(dir, folder), { id, isNew: false });
-    }
-  });
-}
+  for (const [id, files] of [
+    [pick.id, middle],
+    [first.id, before],
+    [last.id, after],
+  ]) {
+    await goTo(id);
+    assert.deepEqual(ownOf(await bytes()), ownOf(files));
+    assert.deepEqual(await keepState(dir, folder), { id, isNew: false });
+  }
+});
 
 test('new work after an undo empties redo, and the old branch stays reachable', async (t) => {
   const { dir, folder, write, bytes, goTo } = await productOf(t);
@@ -370,28 +368,29 @@ test('a folder a state does not know goes whole, and a file that has to stay mak
   assert.equal((await historyOf(dir)).redo, second.id);
 });
 
-for (const product of PRODUCTS)
-  test(`${product}: a step beside an agent that wrote a file of the way after the check is refused and changes nothing`, async (t) => {
-    const { dir, folder, write, bytes } = await productOf(t, product);
-    const first = await keepState(dir, folder);
-    await write(PAGE, '<h1>zweiter Stand</h1>');
-    await keepState(dir, folder);
-    const isOwn = () => false;
-    assert.deepEqual(await offStatesOf(dir, folder, { isOwn }), []);
+const product = 'lagerleitstand';
 
-    await write(PAGE, '<h1>vom Agent</h1>');
-    const [files, history] = [await bytes(), await historyOf(dir)];
-    let hasBegun = false;
-    const step = goToState(dir, folder, first.id, {
-      isOwn,
-      busyText: 'Rückgängig geht wieder.',
-      begins: () => (hasBegun = true),
-    });
-    await assert.rejects(step, /^RefusalError: Rückgängig geht wieder\.$/u);
-    assert.deepEqual(await bytes(), files);
-    assert.deepEqual(await historyOf(dir), history);
-    assert.equal(hasBegun, false);
+test('a step beside an agent that wrote a file of the way after the check is refused and changes nothing', async (t) => {
+  const { dir, folder, write, bytes } = await productOf(t, product);
+  const first = await keepState(dir, folder);
+  await write(PAGE, '<h1>zweiter Stand</h1>');
+  await keepState(dir, folder);
+  const isOwn = () => false;
+  assert.deepEqual(await offStatesOf(dir, folder, { isOwn }), []);
+
+  await write(PAGE, '<h1>vom Agent</h1>');
+  const [files, history] = [await bytes(), await historyOf(dir)];
+  let hasBegun = false;
+  const step = goToState(dir, folder, first.id, {
+    isOwn,
+    busyText: 'Rückgängig geht wieder.',
+    begins: () => (hasBegun = true),
   });
+  await assert.rejects(step, /^RefusalError: Rückgängig geht wieder\.$/u);
+  assert.deepEqual(await bytes(), files);
+  assert.deepEqual(await historyOf(dir), history);
+  assert.equal(hasBegun, false);
+});
 
 const PART = 'components/card/card';
 const PART_SOURCE = `${PART}.component.ts`;

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { CASE, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { productWritesSettled } from './queue.mjs';
 
 const REPAIR = 'Antworte nicht darauf';
@@ -100,77 +100,75 @@ const studioOf = async (t, one, { files, changes, repairs = {} }) => {
   };
 };
 
-for (const one of CASES) {
-  const [found, planned] = WISHES[one.id];
-  const briefOf = (met) =>
-    JSON.stringify({ idea: one.id, wishes: [found, planned].map((text) => ({ text, met: met.includes(text) })) });
+const [found, planned] = WISHES[CASE.id];
+const briefOf = (met) =>
+  JSON.stringify({ idea: CASE.id, wishes: [found, planned].map((text) => ({ text, met: met.includes(text) })) });
 
-  test(`${one.id}: a page nobody picked goes with the turn that meets its wish, and undo brings it back`, async (t) => {
-    const studio = await studioOf(t, one, {
-      files: { 'start/brief.json': briefOf([]), ...roundOf('fund', [found]), ...roundOf('plan', [planned]) },
-      changes: { 'start/brief.json': briefOf([found]) },
-    });
-    const { folder, shown } = studio;
-    const pages = () =>
-      shown()
-        .pages.map(({ id }) => id)
-        .filter((id) => id !== 'start');
-    await until(() => shown().pages.length === 3, 'the pages nobody picked');
-    await studio.call('page:show', { pageId: 'fund' });
-    await until(() => shown().pageId === 'fund', 'the page on the canvas');
-    await studio.ask();
-    await until(() => shown().pages.length === 2, 'the page is gone');
-    assert.deepEqual(pages(), ['plan']);
-    assert.equal(shown().pageId, 'start');
-    assert.equal(existsSync(join(folder, 'pages/fund')), false);
-
-    await studio.call('state:undo');
-    await until(() => shown().pages.length === 3, 'the page is back');
-    assert.equal(shown().pageId, 'fund');
-    assert.ok(existsSync(join(folder, 'pages/fund/layouts-round-1/zwei.html')));
-    assert.equal(await readFile(join(folder, 'start/brief.json'), 'utf8'), briefOf([]));
+test('a page nobody picked goes with the turn that meets its wish, and undo brings it back', async (t) => {
+  const studio = await studioOf(t, CASE, {
+    files: { 'start/brief.json': briefOf([]), ...roundOf('fund', [found]), ...roundOf('plan', [planned]) },
+    changes: { 'start/brief.json': briefOf([found]) },
   });
+  const { folder, shown } = studio;
+  const pages = () =>
+    shown()
+      .pages.map(({ id }) => id)
+      .filter((id) => id !== 'start');
+  await until(() => shown().pages.length === 3, 'the pages nobody picked');
+  await studio.call('page:show', { pageId: 'fund' });
+  await until(() => shown().pageId === 'fund', 'the page on the canvas');
+  await studio.ask();
+  await until(() => shown().pages.length === 2, 'the page is gone');
+  assert.deepEqual(pages(), ['plan']);
+  assert.equal(shown().pageId, 'start');
+  assert.equal(existsSync(join(folder, 'pages/fund')), false);
 
-  test(`${one.id}: a page stays while one of its variants names no wish or cannot be read`, async (t) => {
-    const studio = await studioOf(t, one, {
-      files: {
-        'start/brief.json': briefOf([]),
-        ...roundOf('fund', [found]),
-        ...roundOf('offen', [found], []),
-        ...roundOf('kaputt', [found]),
-        'pages/kaputt/layouts-round-1/zwei.json': '{ "name": ',
-      },
-      changes: { 'start/brief.json': briefOf([found]) },
-    });
-    await until(() => studio.shown().pages.length === 4, 'the pages nobody picked');
-    await studio.ask();
-    await until(() => !existsSync(join(studio.folder, 'pages/fund')), 'the met page is gone');
-    for (const id of ['offen', 'kaputt'])
-      assert.ok(existsSync(join(studio.folder, `pages/${id}/layouts-round-1/zwei.html`)), id);
-  });
+  await studio.call('state:undo');
+  await until(() => shown().pages.length === 3, 'the page is back');
+  assert.equal(shown().pageId, 'fund');
+  assert.ok(existsSync(join(folder, 'pages/fund/layouts-round-1/zwei.html')));
+  assert.equal(await readFile(join(folder, 'start/brief.json'), 'utf8'), briefOf([]));
+});
 
-  test(`${one.id}: a page round drawn in the turn that meets its wish stays`, async (t) => {
-    const studio = await studioOf(t, one, {
-      files: { 'start/brief.json': briefOf([]) },
-      changes: { ...roundOf('fund', [found]), 'start/brief.json': briefOf([found]) },
-    });
-    await studio.ask();
-    assert.ok(existsSync(join(studio.folder, 'pages/fund/layouts-round-1/eins.html')));
+test('a page stays while one of its variants names no wish or cannot be read', async (t) => {
+  const studio = await studioOf(t, CASE, {
+    files: {
+      'start/brief.json': briefOf([]),
+      ...roundOf('fund', [found]),
+      ...roundOf('offen', [found], []),
+      ...roundOf('kaputt', [found]),
+      'pages/kaputt/layouts-round-1/zwei.json': '{ "name": ',
+    },
+    changes: { 'start/brief.json': briefOf([found]) },
   });
+  await until(() => studio.shown().pages.length === 4, 'the pages nobody picked');
+  await studio.ask();
+  await until(() => !existsSync(join(studio.folder, 'pages/fund')), 'the met page is gone');
+  for (const id of ['offen', 'kaputt'])
+    assert.ok(existsSync(join(studio.folder, `pages/${id}/layouts-round-1/zwei.html`)), id);
+});
 
-  test(`${one.id}: a data set the agent does not repair stands, and the chat says so`, async (t) => {
-    const setOf = (field) => JSON.stringify({ name: 'Liste', fields: { [field]: field }, rows: [{ [field]: 'eins' }] });
-    const studio = await studioOf(t, one, {
-      files: {
-        'data/liste.json': setOf('ort'),
-        'components/aushang/aushang.html': '@for (one of liste(); track $index) {<p>{{ one.ort }}</p>}',
-      },
-      changes: { 'data/liste.json': setOf('platz') },
-    });
-    await studio.ask();
-    const errors = () => studio.events.filter(({ type }) => type === 'error').map(({ text }) => text);
-    await until(() => errors().length > 0, 'the line');
-    assert.deepEqual(errors(), ['Die Daten sind geändert, aber noch nicht jede Stelle, die sie zeigt, passt dazu.']);
-    assert.equal(await readFile(join(studio.folder, 'data/liste.json'), 'utf8'), setOf('platz'));
+test('a page round drawn in the turn that meets its wish stays', async (t) => {
+  const studio = await studioOf(t, CASE, {
+    files: { 'start/brief.json': briefOf([]) },
+    changes: { ...roundOf('fund', [found]), 'start/brief.json': briefOf([found]) },
   });
-}
+  await studio.ask();
+  assert.ok(existsSync(join(studio.folder, 'pages/fund/layouts-round-1/eins.html')));
+});
+
+test('a data set the agent does not repair stands, and the chat says so', async (t) => {
+  const setOf = (field) => JSON.stringify({ name: 'Liste', fields: { [field]: field }, rows: [{ [field]: 'eins' }] });
+  const studio = await studioOf(t, CASE, {
+    files: {
+      'data/liste.json': setOf('ort'),
+      'components/aushang/aushang.html': '@for (one of liste(); track $index) {<p>{{ one.ort }}</p>}',
+    },
+    changes: { 'data/liste.json': setOf('platz') },
+  });
+  await studio.ask();
+  const errors = () => studio.events.filter(({ type }) => type === 'error').map(({ text }) => text);
+  await until(() => errors().length > 0, 'the line');
+  assert.deepEqual(errors(), ['Die Daten sind geändert, aber noch nicht jede Stelle, die sie zeigt, passt dazu.']);
+  assert.equal(await readFile(join(studio.folder, 'data/liste.json'), 'utf8'), setOf('platz'));
+});

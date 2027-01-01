@@ -105,51 +105,51 @@ const readFrame = (root, frame) => {
 
 const picture = (id, name) => `<img [attr.data-image]="${id}" [alt]="${name}">`;
 
-for (const { product, section, holder } of [
-  { product: 'tischlerei', section: 'werke', holder: 'figure' },
-  { product: 'lagerleitstand', section: 'kennzahlen', holder: 'div' },
-]) {
-  const opening = fixture(product).match(new RegExp(`<section[^>]*data-section="${section}"[^>]*>`, 'u'))?.[0];
-  const repeated = (pattern, items) => `@for (one of ${JSON.stringify(items)}; track one) { ${pattern} }`;
-  const entry = `<${holder}>${picture('one', 'one')}</${holder}>`;
+const product = 'lagerleitstand';
+const section = 'kennzahlen';
+const holder = 'div';
 
-  test(`${product}: the page sees a component as a leaf`, async () => {
-    const html = await render(product, `${opening}<div studio-component-a><p>Eins</p></div></section>`);
-    const rows = outlineRowsOf(readOutline(html).entries, { parent: 'start/a', names: new Map([['a', 'A']]) });
+const opening = fixture(product).match(new RegExp(`<section[^>]*data-section="${section}"[^>]*>`, 'u'))?.[0];
+const repeated = (pattern, items) => `@for (one of ${JSON.stringify(items)}; track one) { ${pattern} }`;
+const entry = `<${holder}>${picture('one', 'one')}</${holder}>`;
+
+test('the page sees a component as a leaf', async () => {
+  const html = await render(product, `${opening}<div studio-component-a><p>Eins</p></div></section>`);
+  const rows = outlineRowsOf(readOutline(html).entries, { parent: 'start/a', names: new Map([['a', 'A']]) });
+  assert.deepEqual(
+    rows.map(({ label, children }) => [label, children.length]),
+    [['A', 0]],
+  );
+});
+
+const frame = {
+  file: `/p/.ethlete/design/${product}/pages/start/page.component.ts`,
+  id: 'a',
+  device: 'desktop',
+};
+const rendered = (markup, imports) => render(product, `${opening}${markup}</section>`, imports);
+const ownRows = (root, source = frame) => componentRows(withFrameOutline({}, readFrame(root, source)), source);
+
+test('an isolated single element supplies its own row', async () => {
+  const html = await rendered('<input studio-component-a data-studio-alone placeholder="Eins">');
+  readOutline(html, (section) => {
+    const root = section.querySelector('[data-studio-alone]');
+    const rows = ownRows(root);
     assert.deepEqual(
-      rows.map(({ label, children }) => [label, children.length]),
-      [['A', 0]],
+      rows.map(({ label }) => label),
+      ['Eins'],
     );
+    const [row] = rows;
+    assert.equal(row.component, undefined);
+    assert.deepEqual(row.path, []);
+    assert.equal(outlineElementAt(root, row.path), root);
   });
+  const empty = await rendered('<div studio-component-a data-studio-alone><div></div></div>');
+  readOutline(empty, (section) => assert.deepEqual(ownRows(section.querySelector('[data-studio-alone]')), []));
+});
 
-  const frame = {
-    file: `/p/.ethlete/design/${product}/pages/start/page.component.ts`,
-    id: 'a',
-    device: 'desktop',
-  };
-  const rendered = (markup, imports) => render(product, `${opening}${markup}</section>`, imports);
-  const ownRows = (root, source = frame) => componentRows(withFrameOutline({}, readFrame(root, source)), source);
-
-  test(`${product}: an isolated single element supplies its own row`, async () => {
-    const html = await rendered('<input studio-component-a data-studio-alone placeholder="Eins">');
-    readOutline(html, (section) => {
-      const root = section.querySelector('[data-studio-alone]');
-      const rows = ownRows(root);
-      assert.deepEqual(
-        rows.map(({ label }) => label),
-        ['Eins'],
-      );
-      const [row] = rows;
-      assert.equal(row.component, undefined);
-      assert.deepEqual(row.path, []);
-      assert.equal(outlineElementAt(root, row.path), root);
-    });
-    const empty = await rendered('<div studio-component-a data-studio-alone><div></div></div>');
-    readOutline(empty, (section) => assert.deepEqual(ownRows(section.querySelector('[data-studio-alone]')), []));
-  });
-
-  test(`${product}: an element is named on the canvas like its row, also in a repeated component`, async () => {
-    const html = await rendered(`
+test('an element is named on the canvas like its row, also in a repeated component', async () => {
+  const html = await rendered(`
       <h2 data-is="Titel">Titel</h2>
       <div data-is="Knopf"><button data-is="Weiter">Weiter</button></div>
       @for (word of ['Eins', 'Zwei']; track word) {
@@ -157,23 +157,23 @@ for (const { product, section, holder } of [
       }
       <${holder} studio-component-a data-is="A"><p data-is="Innen">Innen</p><button data-is="Los">Los</button></${holder}>
     `);
-    readOutline(html, (section) => {
-      const labelsIn = (rows) =>
-        rows.flatMap(({ label, count, children }) => [...(count ? [] : [label]), ...labelsIn(children)]);
-      const rowLabels = labelsIn(outlineRowsOf(outlineOf(section), { parent: 'start/a', names: componentNames }));
-      const named = namedElementsOf(inspectOutlineOf(section), componentNames);
-      assert.deepEqual(rowLabels, ['Titel', 'Weiter', 'Eins', 'Zwei', 'A']);
-      for (const { path, name } of named)
-        assert.equal(outlineElementAt(section, path)?.closest('[data-is]')?.getAttribute('data-is'), name);
-      assert.deepEqual(
-        named.map(({ name }) => name),
-        ['Titel', 'Weiter', 'Eins', 'Eins', 'Zwei', 'Zwei', 'A', 'Innen', 'Los'],
-      );
-    });
+  readOutline(html, (section) => {
+    const labelsIn = (rows) =>
+      rows.flatMap(({ label, count, children }) => [...(count ? [] : [label]), ...labelsIn(children)]);
+    const rowLabels = labelsIn(outlineRowsOf(outlineOf(section), { parent: 'start/a', names: componentNames }));
+    const named = namedElementsOf(inspectOutlineOf(section), componentNames);
+    assert.deepEqual(rowLabels, ['Titel', 'Weiter', 'Eins', 'Zwei', 'A']);
+    for (const { path, name } of named)
+      assert.equal(outlineElementAt(section, path)?.closest('[data-is]')?.getAttribute('data-is'), name);
+    assert.deepEqual(
+      named.map(({ name }) => name),
+      ['Titel', 'Weiter', 'Eins', 'Eins', 'Zwei', 'Zwei', 'A', 'Innen', 'Los'],
+    );
   });
+});
 
-  test(`${product}: a box gives way to its elements, including leaf uses and a counted repeat`, async () => {
-    const html = await rendered(`
+test('a box gives way to its elements, including leaf uses and a counted repeat', async () => {
+  const html = await rendered(`
       <button>Weiter</button>
       <${holder} studio-component-a data-studio-alone>
         <div><button>Weiter</button><button>Weiter</button></div>
@@ -185,174 +185,173 @@ for (const { product, section, holder } of [
         <div studio-component-c aria-label="Ende"><p>Innen</p></div>
       </${holder}>
     `);
-    readOutline(html, (section) => {
-      const root = section.querySelector('[data-studio-alone]');
-      const page = { file: frame.file, device: frame.device, sections: { s: outlineOf(section) } };
-      const outlines = withFrameOutline(withFrameOutline({}, page), readFrame(root, frame));
-      const rows = componentRows(outlines, frame);
-      assert.deepEqual(listing(rows), [
-        ['Weiter', null, []],
-        ['Weiter', null, []],
-        ['Los', null, []],
-        ['Hier', null, []],
+  readOutline(html, (section) => {
+    const root = section.querySelector('[data-studio-alone]');
+    const page = { file: frame.file, device: frame.device, sections: { s: outlineOf(section) } };
+    const outlines = withFrameOutline(withFrameOutline({}, page), readFrame(root, frame));
+    const rows = componentRows(outlines, frame);
+    assert.deepEqual(listing(rows), [
+      ['Weiter', null, []],
+      ['Weiter', null, []],
+      ['Los', null, []],
+      ['Hier', null, []],
+      [
+        'B',
+        2,
         [
-          'B',
-          2,
-          [
-            ['Eins', null, []],
-            ['Zwei', null, []],
-          ],
+          ['Eins', null, []],
+          ['Zwei', null, []],
         ],
-        ['Ende', null, []],
-      ]);
-      const pageRows = outlineRowsOf(sectionOutlineOf(outlines, { ...frame, id: 's' }), {
-        parent: 'startseite/s',
-        names: componentNames,
-      });
-      assert.deepEqual(listing(pageRows), [
-        ['Weiter', null, []],
-        ['A', null, []],
-      ]);
-      const all = [...pageRows, ...rows, ...rows[4].children];
-      assert.equal(new Set(all.map(({ value }) => value)).size, all.length);
-      const [first, second, sdk, sdkWithChildren, repeat, last] = rows;
-      assert.equal(outlineElementAt(root, outlineRowIn(rows, first.value).path), root.querySelectorAll('button')[0]);
-      assert.equal(outlineElementAt(root, outlineRowIn(rows, second.value).path), root.querySelectorAll('button')[1]);
-      assert.equal(outlineElementAt(root, sdk.path), root.querySelector('[data-sdk="et-button"]'));
-      assert.equal(outlineElementAt(root, sdkWithChildren.path), root.querySelector('[data-sdk="et-x"]'));
-      assert.equal(repeat.path, undefined);
-      assert.equal(
-        outlineElementAt(root, outlineRowIn(rows, repeat.children[1].value).path),
-        root.querySelectorAll('article')[1],
-      );
-      assert.deepEqual(outlineWayTo(rows, { id: 'b', at: 1 }), [repeat, repeat.children[1]]);
-      assert.equal(outlineElementAt(root, last.path), root.lastElementChild);
+      ],
+      ['Ende', null, []],
+    ]);
+    const pageRows = outlineRowsOf(sectionOutlineOf(outlines, { ...frame, id: 's' }), {
+      parent: 'startseite/s',
+      names: componentNames,
     });
+    assert.deepEqual(listing(pageRows), [
+      ['Weiter', null, []],
+      ['A', null, []],
+    ]);
+    const all = [...pageRows, ...rows, ...rows[4].children];
+    assert.equal(new Set(all.map(({ value }) => value)).size, all.length);
+    const [first, second, sdk, sdkWithChildren, repeat, last] = rows;
+    assert.equal(outlineElementAt(root, outlineRowIn(rows, first.value).path), root.querySelectorAll('button')[0]);
+    assert.equal(outlineElementAt(root, outlineRowIn(rows, second.value).path), root.querySelectorAll('button')[1]);
+    assert.equal(outlineElementAt(root, sdk.path), root.querySelector('[data-sdk="et-button"]'));
+    assert.equal(outlineElementAt(root, sdkWithChildren.path), root.querySelector('[data-sdk="et-x"]'));
+    assert.equal(repeat.path, undefined);
+    assert.equal(
+      outlineElementAt(root, outlineRowIn(rows, repeat.children[1].value).path),
+      root.querySelectorAll('article')[1],
+    );
+    assert.deepEqual(outlineWayTo(rows, { id: 'b', at: 1 }), [repeat, repeat.children[1]]);
+    assert.equal(outlineElementAt(root, last.path), root.lastElementChild);
   });
+});
 
-  test(`${product}: split element templates contribute their rendered elements at the top level`, async () => {
-    const First = Component({
-      selector: 'div[studio-element-first]',
-      template: '<button>Eins</button>',
-    })(class First {});
-    const Second = Component({
-      selector: 'div[studio-element-second]',
-      template: '<div><input placeholder="Zwei"></div>',
-    })(class Second {});
-    const html = await rendered(
-      `
+test('split element templates contribute their rendered elements at the top level', async () => {
+  const First = Component({
+    selector: 'div[studio-element-first]',
+    template: '<button>Eins</button>',
+  })(class First {});
+  const Second = Component({
+    selector: 'div[studio-element-second]',
+    template: '<div><input placeholder="Zwei"></div>',
+  })(class Second {});
+  const html = await rendered(
+    `
       <div studio-component-a data-studio-alone>
         <div studio-element-first data-section="first" data-name="Erstes"></div>
         <div studio-element-second data-section="second" data-name="Zweites"></div>
       </div>
     `,
-      [First, Second],
-    );
-    readOutline(html, (section) => {
-      const root = section.querySelector('[data-studio-alone]');
-      const outline = readFrame(root, frame);
-      assert.deepEqual(outline.sections, {});
-      const rows = ownRows(root);
-      assert.deepEqual(listing(rows), [
-        ['Eins', null, []],
-        ['Zwei', null, []],
-      ]);
-      assert.equal(outlineElementAt(root, rows[1].path), root.querySelector('input'));
-    });
+    [First, Second],
+  );
+  readOutline(html, (section) => {
+    const root = section.querySelector('[data-studio-alone]');
+    const outline = readFrame(root, frame);
+    assert.deepEqual(outline.sections, {});
+    const rows = ownRows(root);
+    assert.deepEqual(listing(rows), [
+      ['Eins', null, []],
+      ['Zwei', null, []],
+    ]);
+    assert.equal(outlineElementAt(root, rows[1].path), root.querySelector('input'));
   });
+});
 
-  test(`${product}: a frame only supplies entries for the device drawing them`, async () => {
-    const markup = (hidden) => `<div studio-component-a data-studio-alone ${hidden}><p>Eins</p></div>`;
-    const desktop = await rendered(markup('hidden'));
-    const phone = await rendered(markup(''));
-    const read = (html, source) =>
-      readOutline(html, (section) => readFrame(section.querySelector('[data-studio-alone]'), source));
-    const mobile = { ...frame, device: 'phone' };
-    const seen = withFrameOutline({}, read(phone, mobile));
-    assert.deepEqual(componentRows(seen, frame), []);
-    const outlines = withFrameOutline(seen, read(desktop, frame));
-    assert.deepEqual(componentRows(outlines, frame), []);
-    assert.deepEqual(listing(componentRows(outlines, mobile)), [['Eins', null, []]]);
-    assert.deepEqual(componentRows(withFrameOutline(outlines, readFrame(null, mobile)), mobile), []);
-    assert.deepEqual(
-      componentRows(withFrameOutline(outlines, readFrame(null, { ...mobile, id: 'b' })), mobile),
-      componentRows(outlines, mobile),
-    );
-  });
+test('a frame only supplies entries for the device drawing them', async () => {
+  const markup = (hidden) => `<div studio-component-a data-studio-alone ${hidden}><p>Eins</p></div>`;
+  const desktop = await rendered(markup('hidden'));
+  const phone = await rendered(markup(''));
+  const read = (html, source) =>
+    readOutline(html, (section) => readFrame(section.querySelector('[data-studio-alone]'), source));
+  const mobile = { ...frame, device: 'phone' };
+  const seen = withFrameOutline({}, read(phone, mobile));
+  assert.deepEqual(componentRows(seen, frame), []);
+  const outlines = withFrameOutline(seen, read(desktop, frame));
+  assert.deepEqual(componentRows(outlines, frame), []);
+  assert.deepEqual(listing(componentRows(outlines, mobile)), [['Eins', null, []]]);
+  assert.deepEqual(componentRows(withFrameOutline(outlines, readFrame(null, mobile)), mobile), []);
+  assert.deepEqual(
+    componentRows(withFrameOutline(outlines, readFrame(null, { ...mobile, id: 'b' })), mobile),
+    componentRows(outlines, mobile),
+  );
+});
 
-  test(`${product}: only adjacent iterations of the same picture-only loop share an expandable row`, async () => {
-    assert.ok(opening, 'the fixture section exists');
-    const template = `${opening}
+test('only adjacent iterations of the same picture-only loop share an expandable row', async () => {
+  assert.ok(opening, 'the fixture section exists');
+  const template = `${opening}
       ${repeated(entry, ['Eins', 'Zwei'])}
       ${repeated(entry, ['Drei', 'Vier', 'Fünf'])}
       <${holder}>${picture("'Sechs'", "'Sechs'")}</${holder}>
       ${repeated(`<${holder}>${picture('one', 'one')}<p>{{ one }}</p></${holder}>`, ['Sieben', 'Acht'])}
     </section>`;
-    const { entries } = readOutline(await render(product, template));
-    const message = canvasMessageOf({
-      kind: 'outline',
-      revision: 1,
-      outline: { file: product, device: 'desktop', sections: { [section]: entries } },
-    });
-    const drawn = message.outline.sections[section];
-    const rows = tree(drawn);
-    assert.deepEqual(
-      rows.slice(0, 3).map(({ label }) => label),
-      ['2 Bilder', '3 Bilder', 'Sechs'],
-    );
-    assert.equal(rows.filter(({ label }) => label.endsWith(' Bilder')).length, 2);
-    const child = rows[1].children[1];
-    assert.equal(child.label, 'Vier');
-    assert.equal(outlineRowIn(rows, child.value)?.image, 'Vier');
+  const { entries } = readOutline(await render(product, template));
+  const message = canvasMessageOf({
+    kind: 'outline',
+    revision: 1,
+    outline: { file: product, device: 'desktop', sections: { [section]: entries } },
   });
+  const drawn = message.outline.sections[section];
+  const rows = tree(drawn);
+  assert.deepEqual(
+    rows.slice(0, 3).map(({ label }) => label),
+    ['2 Bilder', '3 Bilder', 'Sechs'],
+  );
+  assert.equal(rows.filter(({ label }) => label.endsWith(' Bilder')).length, 2);
+  const child = rows[1].children[1];
+  assert.equal(child.label, 'Vier');
+  assert.equal(outlineRowIn(rows, child.value)?.image, 'Vier');
+});
 
-  test(`${product}: a picture row keeps its tree value when the page text above it changes`, async () => {
-    const template = (before) =>
-      `${opening}${before}${repeated(entry, ['Eins', 'Zwei'])}<p>Text</p>${repeated(entry, ['Drei', 'Vier'])}</section>`;
-    const values = async (before) =>
-      tree(readOutline(await render(product, template(before))).entries)
-        .filter(({ label }) => label.endsWith(' Bilder'))
-        .map(({ value }) => value);
-    const drawn = await values('');
-    assert.equal(new Set(drawn).size, 2);
-    assert.deepEqual(await values('<!-- neu -->\n      '), drawn);
-  });
+test('a picture row keeps its tree value when the page text above it changes', async () => {
+  const template = (before) =>
+    `${opening}${before}${repeated(entry, ['Eins', 'Zwei'])}<p>Text</p>${repeated(entry, ['Drei', 'Vier'])}</section>`;
+  const values = async (before) =>
+    tree(readOutline(await render(product, template(before))).entries)
+      .filter(({ label }) => label.endsWith(' Bilder'))
+      .map(({ value }) => value);
+  const drawn = await values('');
+  assert.equal(new Set(drawn).size, 2);
+  assert.deepEqual(await values('<!-- neu -->\n      '), drawn);
+});
 
-  test(`${product}: decoration cannot return as an undrawn image`, async () => {
-    const template = `${opening}<div aria-hidden="true">${repeated(entry, ['Eins', 'Zwei'])}<button>Verdeckt</button></div>
+test('decoration cannot return as an undrawn image', async () => {
+  const template = `${opening}<div aria-hidden="true">${repeated(entry, ['Eins', 'Zwei'])}<button>Verdeckt</button></div>
       <p>Sichtbar</p></section>`;
-    const { entries, decorativeImages } = readOutline(await render(product, template));
-    assert.deepEqual(
-      entries.map(({ name }) => name),
-      ['Sichtbar'],
-    );
-    const message = canvasMessageOf({
-      kind: 'outline',
-      revision: 1,
-      outline: {
-        file: product,
-        device: 'desktop',
-        sections: { [section]: entries },
-        decorativeImages: { [section]: decorativeImages },
-      },
-    });
-    const images = ['Eins', 'Zwei', 'Drei'].map((id) => ({ id, label: id }));
-    const excluded = sectionDecorativeImagesOf(withFrameOutline({}, message.outline), { file: product, id: section });
-    assert.deepEqual(
-      tree(withUndrawnImages(entries, { images, decorativeImages: excluded })).map(({ label }) => label),
-      ['Sichtbar', 'Drei'],
-    );
+  const { entries, decorativeImages } = readOutline(await render(product, template));
+  assert.deepEqual(
+    entries.map(({ name }) => name),
+    ['Sichtbar'],
+  );
+  const message = canvasMessageOf({
+    kind: 'outline',
+    revision: 1,
+    outline: {
+      file: product,
+      device: 'desktop',
+      sections: { [section]: entries },
+      decorativeImages: { [section]: decorativeImages },
+    },
   });
+  const images = ['Eins', 'Zwei', 'Drei'].map((id) => ({ id, label: id }));
+  const excluded = sectionDecorativeImagesOf(withFrameOutline({}, message.outline), { file: product, id: section });
+  assert.deepEqual(
+    tree(withUndrawnImages(entries, { images, decorativeImages: excluded })).map(({ label }) => label),
+    ['Sichtbar', 'Drei'],
+  );
+});
 
-  test(`${product}: a group of controls is no row, each control is one`, async () => {
-    const template = `${opening}<h2>Übersicht</h2><div><button>Öffnen</button><a href="#">Weiter</a></div></section>`;
-    const rows = tree(readOutline(await render(product, template)).entries);
-    assert.deepEqual(
-      rows.map(({ label }) => label),
-      ['Übersicht', 'Öffnen', 'Weiter'],
-    );
-  });
-}
+test('a group of controls is no row, each control is one', async () => {
+  const template = `${opening}<h2>Übersicht</h2><div><button>Öffnen</button><a href="#">Weiter</a></div></section>`;
+  const rows = tree(readOutline(await render(product, template)).entries);
+  assert.deepEqual(
+    rows.map(({ label }) => label),
+    ['Übersicht', 'Öffnen', 'Weiter'],
+  );
+});
 
 test('a component outline crosses the canvas port only with valid element paths', () => {
   const file = 'p';

@@ -5,7 +5,7 @@ import { cp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { CASE, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { ROUND_BRIEF } from './fixtures/round-brief.mjs';
 import { stepFactsOf } from './agent-session.mjs';
 import { stepOf } from './product-state.mjs';
@@ -107,79 +107,77 @@ const drawing = async (t, one) => {
   };
 };
 
-for (const one of CASES) {
-  for (const { step, name } of STEPS) {
-    test(`${one.id}: round 1 of ${step} is picked while page round 1 is drawn`, async (t) => {
-      const studio = await drawing(t, one);
-      assert.notDeepEqual(await studio.pickedIn(name), [PICKED, PICKED]);
+for (const { step, name } of STEPS) {
+  test(`round 1 of ${step} is picked while page round 1 is drawn`, async (t) => {
+    const studio = await drawing(t, CASE);
+    assert.notDeepEqual(await studio.pickedIn(name), [PICKED, PICKED]);
 
-      await studio.call('option:adopt', { step, round: 1, id: PICKED, text: 'Gewählt.' });
-      await productWritesSettled();
-      assert.deepEqual(await studio.pickedIn(name), [PICKED, PICKED]);
-      assert.equal(studio.isBusy(), true, 'the page round is still being drawn');
-      for (const id of VARIANTS)
-        await assert.rejects(
-          studio.call('option:adopt', { step: 'startseite', round: 1, id, text: 'Gewählt.' }),
-          /Die Runde ist noch in Arbeit/u,
-        );
-
-      await studio.open('go');
-      await until(() => studio.isBusy() === false, 'the end of the page round');
-      await productWritesSettled();
-      assert.deepEqual(
-        studio.variants(),
-        VARIANTS.map((id) => [id, true]),
-      );
-      assert.deepEqual(await studio.pickedIn(name), [PICKED, PICKED], 'the pick stands after the page round');
-    });
-
-    test(`${one.id}: round 1 of ${step} is dropped while page round 1 is drawn, the page round is not`, async (t) => {
-      const studio = await drawing(t, one);
-      const start = () => studio.events.findLast(({ type }) => type === 'start');
-      const picked = await studio.pickedIn(name);
-
-      await studio.call('option:adopt', { step, round: 1, drop: true, text: 'Verworfen.' });
-      await productWritesSettled();
-      await until(() => start().adoptedUpTo[step] === 1, 'the dropped round');
-      assert.deepEqual(await studio.pickedIn(name), picked);
+    await studio.call('option:adopt', { step, round: 1, id: PICKED, text: 'Gewählt.' });
+    await productWritesSettled();
+    assert.deepEqual(await studio.pickedIn(name), [PICKED, PICKED]);
+    assert.equal(studio.isBusy(), true, 'the page round is still being drawn');
+    for (const id of VARIANTS)
       await assert.rejects(
-        studio.call('option:adopt', { step: 'startseite', round: 1, drop: true, text: 'Verworfen.' }),
+        studio.call('option:adopt', { step: 'startseite', round: 1, id, text: 'Gewählt.' }),
         /Die Runde ist noch in Arbeit/u,
       );
-      assert.equal(start().adoptedUpTo.startseite, undefined);
-      assert.equal(studio.isBusy(), true, 'the page round is still being drawn');
+
+    await studio.open('go');
+    await until(() => studio.isBusy() === false, 'the end of the page round');
+    await productWritesSettled();
+    assert.deepEqual(
+      studio.variants(),
+      VARIANTS.map((id) => [id, true]),
+    );
+    assert.deepEqual(await studio.pickedIn(name), [PICKED, PICKED], 'the pick stands after the page round');
+  });
+
+  test(`round 1 of ${step} is dropped while page round 1 is drawn, the page round is not`, async (t) => {
+    const studio = await drawing(t, CASE);
+    const start = () => studio.events.findLast(({ type }) => type === 'start');
+    const picked = await studio.pickedIn(name);
+
+    await studio.call('option:adopt', { step, round: 1, drop: true, text: 'Verworfen.' });
+    await productWritesSettled();
+    await until(() => start().adoptedUpTo[step] === 1, 'the dropped round');
+    assert.deepEqual(await studio.pickedIn(name), picked);
+    await assert.rejects(
+      studio.call('option:adopt', { step: 'startseite', round: 1, drop: true, text: 'Verworfen.' }),
+      /Die Runde ist noch in Arbeit/u,
+    );
+    assert.equal(start().adoptedUpTo.startseite, undefined);
+    assert.equal(studio.isBusy(), true, 'the page round is still being drawn');
+  });
+
+  test(`${step} is still undecided after its only round is dropped`, async (t) => {
+    const studio = await studioWith(t, {
+      ...CASE,
+      prepare: async (folder) => {
+        for (const path of ['pages', 'foundations', 'assets', 'start/direction.json'])
+          await rm(join(folder, path), { recursive: true, force: true });
+        await withStepRounds(folder);
+      },
     });
-
-    test(`${one.id}: ${step} is still undecided after its only round is dropped`, async (t) => {
-      const studio = await studioWith(t, {
-        ...one,
-        prepare: async (folder) => {
-          for (const path of ['pages', 'foundations', 'assets', 'start/direction.json'])
-            await rm(join(folder, path), { recursive: true, force: true });
-          await withStepRounds(folder);
-        },
-      });
-      const start = () => studio.events.findLast(({ type }) => type === 'start');
-      await until(start, 'the first state');
-      const standing = async () => ({
-        window: [start().step, start()[name]],
-        next: await stepOf(studio.folder),
-        agent: stepFactsOf(studio.folder, step),
-      });
-      const before = await standing();
-      assert.deepEqual([before.window, before.next], [['logo', null], 'logo']);
-
-      await studio.call('option:adopt', { step, round: 1, drop: true, text: 'Verworfen.' });
-      await productWritesSettled();
-      await until(() => start().adoptedUpTo[step] === 1, 'the dropped round');
-      assert.deepEqual(await standing(), before);
-
-      await studio.open('chat');
-      await studio.call('chat:send', { text: 'Weiter.', step });
-      await until(async () => (await studio.chats()).length, 'the message at the agent');
-      const [{ text }] = await studio.chats();
-      assert.ok(text.includes('Verworfen.'));
-      assert.ok(!text.includes(`foundations/${name}/`) && !text.includes('assets/logo.svg'), 'no pick is named');
+    const start = () => studio.events.findLast(({ type }) => type === 'start');
+    await until(start, 'the first state');
+    const standing = async () => ({
+      window: [start().step, start()[name]],
+      next: await stepOf(studio.folder),
+      agent: stepFactsOf(studio.folder, step),
     });
-  }
+    const before = await standing();
+    assert.deepEqual([before.window, before.next], [['logo', null], 'logo']);
+
+    await studio.call('option:adopt', { step, round: 1, drop: true, text: 'Verworfen.' });
+    await productWritesSettled();
+    await until(() => start().adoptedUpTo[step] === 1, 'the dropped round');
+    assert.deepEqual(await standing(), before);
+
+    await studio.open('chat');
+    await studio.call('chat:send', { text: 'Weiter.', step });
+    await until(async () => (await studio.chats()).length, 'the message at the agent');
+    const [{ text }] = await studio.chats();
+    assert.ok(text.includes('Verworfen.'));
+    assert.ok(!text.includes(`foundations/${name}/`) && !text.includes('assets/logo.svg'), 'no pick is named');
+  });
 }

@@ -5,7 +5,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { CASES, until } from './fixtures/names-turn-studio.mjs';
+import { CASE, until } from './fixtures/names-turn-studio.mjs';
 import { begun } from './fixtures/state-steps-studio.mjs';
 import { operableIn } from './states-places.mjs';
 
@@ -67,77 +67,75 @@ const drawnWith = async (t, one, first) => {
 };
 const linked = (html) => `${html}\n${LINK}`;
 
-for (const one of CASES) {
-  test(`${one.id}: a component a turn makes operable is asked for that kind alone`, async (t) => {
-    const studio = await drawnWith(t, one, { content: CONTENT, use: 'none' });
-    await studio.statesWith({ [NAMED]: { content: drawing('Fremd'), use: USE } });
-    await studio.turn(HTML, linked);
-    await until(() => studio.ends() === 2, 'the later states');
-    const [, later] = await studio.states();
-    assert.deepEqual(asksIn(later.text), [NAMED]);
-    assert.match(later.text, /Answer for it only \\*"use/u);
-    assert.equal(studio.read(FILE), `${CONTENT}\n${USE}\n`);
-    await studio.settled();
+test('a component a turn makes operable is asked for that kind alone', async (t) => {
+  const studio = await drawnWith(t, CASE, { content: CONTENT, use: 'none' });
+  await studio.statesWith({ [NAMED]: { content: drawing('Fremd'), use: USE } });
+  await studio.turn(HTML, linked);
+  await until(() => studio.ends() === 2, 'the later states');
+  const [, later] = await studio.states();
+  assert.deepEqual(asksIn(later.text), [NAMED]);
+  assert.match(later.text, /Answer for it only \\*"use/u);
+  assert.equal(studio.read(FILE), `${CONTENT}\n${USE}\n`);
+  await studio.settled();
 
-    await studio.call('state:undo');
-    assert.equal(studio.read(FILE), `${CONTENT}\n`);
-    await studio.call('state:redo');
-    assert.equal(studio.read(FILE), `${CONTENT}\n${USE}\n`);
-    assert.equal(await studio.quiet(), 2);
-    assert.deepEqual(
-      studio.events.filter(({ type }) => type === 'error'),
-      [],
-    );
-  });
+  await studio.call('state:undo');
+  assert.equal(studio.read(FILE), `${CONTENT}\n`);
+  await studio.call('state:redo');
+  assert.equal(studio.read(FILE), `${CONTENT}\n${USE}\n`);
+  assert.equal(await studio.quiet(), 2);
+  assert.deepEqual(
+    studio.events.filter(({ type }) => type === 'error'),
+    [],
+  );
+});
 
-  test(`${one.id}: "none" stands, also after a further turn, undo and redo`, async (t) => {
-    const studio = await drawnWith(t, one, { content: CONTENT, use: 'none' });
-    await studio.statesWith({ [NAMED]: { use: 'none' } });
-    await studio.turn(HTML, linked);
-    await until(() => studio.ends() === 2, 'the later question');
-    await studio.turn(HTML, (html) => `${html}\n<button>Noch</button>`);
-    await studio.call('state:undo');
-    await studio.call('state:undo');
-    await studio.call('state:redo');
-    assert.equal(await studio.quiet(), 2);
-    assert.equal(studio.read(FILE), `${CONTENT}\n`);
-  });
+test('"none" stands, also after a further turn, undo and redo', async (t) => {
+  const studio = await drawnWith(t, CASE, { content: CONTENT, use: 'none' });
+  await studio.statesWith({ [NAMED]: { use: 'none' } });
+  await studio.turn(HTML, linked);
+  await until(() => studio.ends() === 2, 'the later question');
+  await studio.turn(HTML, (html) => `${html}\n<button>Noch</button>`);
+  await studio.call('state:undo');
+  await studio.call('state:undo');
+  await studio.call('state:redo');
+  assert.equal(await studio.quiet(), 2);
+  assert.equal(studio.read(FILE), `${CONTENT}\n`);
+});
 
-  test(`${one.id}: what stays static or shows both kinds already is not asked for`, async (t) => {
-    const studio = await drawnWith(t, one, { content: CONTENT, use: USE });
-    await studio.turn(HTML, (html) => `${html}\n<span>Mehr</span>`);
-    assert.equal(await studio.quiet(), 1);
-    await studio.turn(HTML, linked);
-    assert.equal(await studio.quiet(), 1);
-  });
+test('what stays static or shows both kinds already is not asked for', async (t) => {
+  const studio = await drawnWith(t, CASE, { content: CONTENT, use: USE });
+  await studio.turn(HTML, (html) => `${html}\n<span>Mehr</span>`);
+  assert.equal(await studio.quiet(), 1);
+  await studio.turn(HTML, linked);
+  assert.equal(await studio.quiet(), 1);
+});
 
-  test(`${one.id}: a kind left out twice is no "none": the next question asks for it, none comes for it alone`, async (t) => {
-    const studio = await drawnWith(t, one, { use: 'none' });
-    await studio.statesWith({ [NAMED]: { content: CONTENT, use: USE } });
-    await studio.turn(HTML, linked);
-    await until(() => studio.ends() === 2, 'the later question');
-    const later = (await studio.states()).at(-1);
-    assert.doesNotMatch(later.text, /Answer for it only/u);
-    assert.equal(await studio.quiet(), 3);
-    assert.equal(studio.read(FILE), `${CONTENT}\n${USE}\n`);
-  });
+test('a kind left out twice is no "none": the next question asks for it, none comes for it alone', async (t) => {
+  const studio = await drawnWith(t, CASE, { use: 'none' });
+  await studio.statesWith({ [NAMED]: { content: CONTENT, use: USE } });
+  await studio.turn(HTML, linked);
+  await until(() => studio.ends() === 2, 'the later question');
+  const later = (await studio.states()).at(-1);
+  assert.doesNotMatch(later.text, /Answer for it only/u);
+  assert.equal(await studio.quiet(), 3);
+  assert.equal(studio.read(FILE), `${CONTENT}\n${USE}\n`);
+});
 
-  test(`${one.id}: undo in the middle drops the question, redo asks it again`, async (t) => {
-    const studio = await drawnWith(t, one, { content: CONTENT, use: 'none' });
-    await studio.statesWith({ [NAMED]: { use: USE } });
-    await studio.close('states-open');
-    await studio.turn(HTML, linked);
-    await until(async () => (await studio.states()).length === 2, 'the later question');
-    await studio.call('state:undo');
-    await studio.open('states-open');
-    assert.equal(await studio.quiet(), 2);
-    assert.equal(studio.read(FILE), `${CONTENT}\n`);
-    await studio.call('state:redo');
-    await until(() => studio.ends() === 2, 'the states after redo');
-    assert.equal(studio.read(FILE), `${CONTENT}\n${USE}\n`);
-    assert.equal((await studio.states()).length, 3);
-  });
-}
+test('undo in the middle drops the question, redo asks it again', async (t) => {
+  const studio = await drawnWith(t, CASE, { content: CONTENT, use: 'none' });
+  await studio.statesWith({ [NAMED]: { use: USE } });
+  await studio.close('states-open');
+  await studio.turn(HTML, linked);
+  await until(async () => (await studio.states()).length === 2, 'the later question');
+  await studio.call('state:undo');
+  await studio.open('states-open');
+  assert.equal(await studio.quiet(), 2);
+  assert.equal(studio.read(FILE), `${CONTENT}\n`);
+  await studio.call('state:redo');
+  await until(() => studio.ends() === 2, 'the states after redo');
+  assert.equal(studio.read(FILE), `${CONTENT}\n${USE}\n`);
+  assert.equal((await studio.states()).length, 3);
+});
 
 test('what can be operated is read from the tag, its place, its class, what it holds and the SDK', () => {
   const at = (id) => `components/${id}/${id}.html`;

@@ -7,9 +7,11 @@ import { grownPageOf, sectionsOf } from './later-section.mjs';
 import { namedSplitOf } from './named-split.mjs';
 
 const PAGES = join(dirname(fileURLToPath(import.meta.url)), 'split-pages');
-/** Two unlike products: `section` has pieces the page repeats, `piece` is one of them. */
+/** `section` has pieces the page repeats, `piece` is one of them. */
+export const PICK = { name: 'lagerleitstand', section: 'kennzahlen', piece: 'kennzahl' };
+/** Two unlike products. */
 export const PICKS = [
-  { name: 'lagerleitstand', section: 'kennzahlen', piece: 'kennzahl' },
+  PICK,
   { name: 'tischlerei', section: 'fragen', piece: 'frage' },
 ];
 const WIDE_LOOK = '.neu-marke { display: block; padding: 4px; color: rgb(200 30 30); }';

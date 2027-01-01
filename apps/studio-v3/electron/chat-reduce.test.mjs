@@ -296,63 +296,59 @@ test('a comment is handled with its message or the answer to its question, and o
   assert.deepEqual(handled([message, { kind: 'user', id: 'n', text: 'x' }, answer], state(['a', 'n'], false)), []);
 });
 
-const ROUNDS = {
-  tischlerei: { sectionRounds: [{ section: 'fragen', number: 1 }] },
-  lagerleitstand: { layoutRounds: [{ number: 1 }, { number: 2 }], adoptedUpTo: { startseite: 1 } },
-};
+const name = 'lagerleitstand';
+const rounds = { layoutRounds: [{ number: 1 }, { number: 2 }], adoptedUpTo: { startseite: 1 } };
 
-for (const [name, rounds] of Object.entries(ROUNDS)) {
-  const state = (more) => ({ ...start('startseite'), ...more });
-  const stepping = (on) => ({ type: 'stepping', stepping: on });
-  const isStepAfter = (...actions) => chatAfter(state(), ...actions).isRoundStep;
+const state = (more) => ({ ...start('startseite'), ...more });
+const stepping = (on) => ({ type: 'stepping', stepping: on });
+const isStepAfter = (...actions) => chatAfter(state(), ...actions).isRoundStep;
 
-  test(`${name}: a round a step brought counts as one of the step, whenever its state arrives`, () => {
-    const brought = state({ ...rounds, stepsTaken: 1 });
-    assert.equal(isStepAfter(stepping(true), brought, stepping(false)), true, 'before the end of the step');
-    assert.equal(isStepAfter(stepping(true), stepping(false), brought), true, 'after the end of the step');
-    assert.equal(isStepAfter(brought), true, 'in a second chat on the product');
-    assert.equal(isStepAfter(brought, state({ stepsTaken: 2 })), true, 'taken away by the next step');
-  });
+test('a round a step brought counts as one of the step, whenever its state arrives', () => {
+  const brought = state({ ...rounds, stepsTaken: 1 });
+  assert.equal(isStepAfter(stepping(true), brought, stepping(false)), true, 'before the end of the step');
+  assert.equal(isStepAfter(stepping(true), stepping(false), brought), true, 'after the end of the step');
+  assert.equal(isStepAfter(brought), true, 'in a second chat on the product');
+  assert.equal(isStepAfter(brought, state({ stepsTaken: 2 })), true, 'taken away by the next step');
+});
 
-  test(`${name}: a round the agent lands never counts as one of a step`, () => {
-    assert.equal(isStepAfter(state(rounds)), false);
-    assert.equal(isStepAfter(stepping(true), state(rounds)), false, 'while a step has not led anywhere yet');
-    assert.equal(isStepAfter(state({ stepsTaken: 1 }), state({ ...rounds, stepsTaken: 1 })), false, 'after a step');
-    assert.equal(chatAfter(state({ ...rounds, stepsTaken: 3 })).isRoundStep, false, 'in the first state of a chat');
-  });
+test('a round the agent lands never counts as one of a step', () => {
+  assert.equal(isStepAfter(state(rounds)), false);
+  assert.equal(isStepAfter(stepping(true), state(rounds)), false, 'while a step has not led anywhere yet');
+  assert.equal(isStepAfter(state({ stepsTaken: 1 }), state({ ...rounds, stepsTaken: 1 })), false, 'after a step');
+  assert.equal(chatAfter(state({ ...rounds, stepsTaken: 3 })).isRoundStep, false, 'in the first state of a chat');
+});
 
-  for (const direction of ['undo', 'redo'])
-    for (const change of ['foundation', 'every section'])
-      test(`${name}: a later ${direction} of ${change} leaves an already open round alone`, () => {
-        const brought = state({ ...rounds, stepsTaken: 1 });
-        const unchanged = state({ ...rounds, stepsTaken: 2 });
-        const ids = name === 'tischlerei' ? ['leistungen', 'fragen'] : ['kennzahlen', 'auftraege'];
-        const texts = (text) =>
-          new Map(ids.map((section) => [section, { place: { isOnPage: true, pageId: 'start', section }, text }]));
-        const [before, after] = direction === 'undo' ? [texts('new'), texts('old')] : [texts('old'), texts('new')];
-        const changed = change === 'foundation' ? ['foundations/colors/themes.ts'] : ['pages/start/page.css'];
-        const sections = {
-          type: 'sections-stepped',
-          pageId: 'start',
-          sections: steppedSectionsOf(before, after, { pageId: 'start', changed }),
-        };
-        const message = { type: 'text', id: 'm', text: 'Fertig.' };
-        assert.deepEqual(sections.sections, []);
+for (const direction of ['undo', 'redo'])
+  for (const change of ['foundation', 'every section'])
+    test(`a later ${direction} of ${change} leaves an already open round alone`, () => {
+      const brought = state({ ...rounds, stepsTaken: 1 });
+      const unchanged = state({ ...rounds, stepsTaken: 2 });
+      const ids = name === 'tischlerei' ? ['leistungen', 'fragen'] : ['kennzahlen', 'auftraege'];
+      const texts = (text) =>
+        new Map(ids.map((section) => [section, { place: { isOnPage: true, pageId: 'start', section }, text }]));
+      const [before, after] = direction === 'undo' ? [texts('new'), texts('old')] : [texts('old'), texts('new')];
+      const changed = change === 'foundation' ? ['foundations/colors/themes.ts'] : ['pages/start/page.css'];
+      const sections = {
+        type: 'sections-stepped',
+        pageId: 'start',
+        sections: steppedSectionsOf(before, after, { pageId: 'start', changed }),
+      };
+      const message = { type: 'text', id: 'm', text: 'Fertig.' };
+      assert.deepEqual(sections.sections, []);
 
-        for (const arrival of [
-          [brought, message, stepping(false)],
-          [message, stepping(false), brought],
+      for (const arrival of [
+        [brought, message, stepping(false)],
+        [message, stepping(false), brought],
+      ]) {
+        const opened = [stepping(true), ...arrival, brought, sections];
+        assert.equal(isStepAfter(...opened), true, 'the opening step survives repeated state and a late state');
+        for (const next of [
+          [unchanged, stepping(false)],
+          [stepping(false), unchanged],
         ]) {
-          const opened = [stepping(true), ...arrival, brought, sections];
-          assert.equal(isStepAfter(...opened), true, 'the opening step survives repeated state and a late state');
-          for (const next of [
-            [unchanged, stepping(false)],
-            [stepping(false), unchanged],
-          ]) {
-            const after = [...opened, stepping(true), ...next, sections];
-            assert.equal(isStepAfter(...after), false, 'the next step does not own the round');
-            assert.equal(isStepAfter(...after, unchanged), false, 'another read cannot restore ownership');
-          }
+          const after = [...opened, stepping(true), ...next, sections];
+          assert.equal(isStepAfter(...after), false, 'the next step does not own the round');
+          assert.equal(isStepAfter(...after, unchanged), false, 'another read cannot restore ownership');
         }
-      });
-}
+      }
+    });

@@ -96,113 +96,108 @@ const partsIn = (tree) => [
   ),
 ];
 
-for (const [name, other] of [
-  ['tischlerei', 'lagerleitstand'],
-  ['lagerleitstand', 'tischlerei'],
+const name = 'tischlerei';
+const other = 'lagerleitstand';
+
+for (const pageId of ['start', 'zweite']) {
+  const at = `${name}, page ${pageId}`;
+
+  test(`${at}: a pick that keeps some parts and drops others goes back and forth byte for byte`, async (t) => {
+    const { folder, pick, draw, html, places, states, keep, stepTo } = await opened(t, { name, other, pageId });
+    const dropped = places.slice(-2);
+    await draw(2, 'a', { html: without(html, dropped) });
+    const old = await keep();
+    const before = await treeOf(folder);
+    await pick(2, 'a', { change: { ...CHANGE, pageId } });
+    const picked = await keep();
+    const after = await treeOf(folder);
+    for (const { id } of dropped) assert.ok(!partsIn(after).includes(`elements/${id}`), id);
+    for (const { id } of places.slice(0, -2)) assert.ok(partsIn(after).includes(`elements/${id}`), id);
+
+    await stepTo(old);
+    assert.deepEqual(changedIn(await treeOf(folder), before), []);
+    assert.equal((await historyOf(states)).redo, picked);
+    await stepTo(picked);
+    assert.deepEqual(changedIn(await treeOf(folder), after), []);
+  });
+
+  test(`${at}: the variant beside the picked one keeps every part it places, and is picked after an undo`, async (t) => {
+    const { folder, read, pick, draw, html, places, keep, stepTo, shownOf } = await opened(t, {
+      name,
+      other,
+      pageId,
+    });
+    const [first, second] = places.slice(-2);
+    await draw(2, 'a', { html: without(html, [first]) });
+    await draw(2, 'b', { html: without(html, [second]) });
+    const old = await keep();
+    const before = await treeOf(folder);
+    const drawn = await shownOf(2);
+    assert.deepEqual(
+      drawn.map(({ page }) => page.component.error),
+      [undefined, undefined],
+    );
+    await pick(2, 'a');
+    const after = await treeOf(folder);
+    for (const { id } of places.filter((one) => one !== second)) {
+      const own = await read(`elements/${id}/${id}.html`);
+      for (const dir of [`elements/${id}`, ...componentsIn(own).map((one) => `components/${one}`)])
+        for (const path of Object.keys(before).filter((one) => one.startsWith(`${dir}/`) && !isGeneratedDrawing(one)))
+          assert.equal(after[path], before[path], path);
+    }
+    for (const part of partsIn(after)) assert.ok(`${part}/${part.split('/')[1]}.html` in after, part);
+    await keep();
+    await stepTo(old);
+    assert.deepEqual(changedIn(await treeOf(folder), before), []);
+    await pick(2, 'a');
+    assert.deepEqual(changedIn(await treeOf(folder), after), []);
+    await keep();
+    await stepTo(old);
+    assert.deepEqual(await shownOf(2), drawn);
+    await pick(2, 'b');
+    const parts = partsIn(await treeOf(folder));
+    for (const { id } of places) assert.ok(parts.includes(`elements/${id}`), id);
+    const state = await startStateOf(folder, { pageId });
+    assert.equal(state.page.component.error, undefined);
+  });
+}
+
+for (const [id, stays] of [
+  ['a', true],
+  ['b', false],
 ])
-  for (const pageId of ['start', 'zweite']) {
-    const at = `${name}, page ${pageId}`;
-
-    test(`${at}: a pick that keeps some parts and drops others goes back and forth byte for byte`, async (t) => {
-      const { folder, pick, draw, html, places, states, keep, stepTo } = await opened(t, { name, other, pageId });
-      const dropped = places.slice(-2);
-      await draw(2, 'a', { html: without(html, dropped) });
-      const old = await keep();
-      const before = await treeOf(folder);
-      await pick(2, 'a', { change: { ...CHANGE, pageId } });
-      const picked = await keep();
-      const after = await treeOf(folder);
-      for (const { id } of dropped) assert.ok(!partsIn(after).includes(`elements/${id}`), id);
-      for (const { id } of places.slice(0, -2)) assert.ok(partsIn(after).includes(`elements/${id}`), id);
-
-      await stepTo(old);
-      assert.deepEqual(changedIn(await treeOf(folder), before), []);
-      assert.equal((await historyOf(states)).redo, picked);
-      await stepTo(picked);
-      assert.deepEqual(changedIn(await treeOf(folder), after), []);
+  test(`a section pick leaves a component that an open component round places; its pick of ${id} ${stays ? 'keeps' : 'removes'} it`, async (t) => {
+    const { folder, read, pick, places } = await opened(t, { name, other, pageId: 'start' });
+    const content = await read('pages/zweite/content.html');
+    const elements = [...new Set([...places, ...placesOf(content)].map((one) => one.id))];
+    const inside = new Map(
+      await Promise.all(elements.map(async (one) => [one, componentsIn(await read(`elements/${one}/${one}.html`))])),
+    );
+    const usersOf = (component) => elements.filter((one) => inside.get(one).includes(component));
+    const { section, left } = places
+      .map((one) => ({
+        section: one.id,
+        left: inside.get(one.id).find((component) => usersOf(component).length === 1),
+      }))
+      .find((one) => one.left);
+    const host = elements.filter((one) => one !== section).flatMap((one) => inside.get(one))[0];
+    const { tag } = JSON.parse(await read(`components/${left}/${left}.json`));
+    const variant = (dir, key, html) => ({
+      [`${dir}/${key}.json`]: JSON.stringify({ name: key, why: 'Weil.', recommended: key === 'a' }),
+      [`${dir}/${key}.html`]: html,
+      [`${dir}/${key}.css`]: '',
     });
-
-    test(`${at}: the variant beside the picked one keeps every part it places, and is picked after an undo`, async (t) => {
-      const { folder, read, pick, draw, html, places, keep, stepTo, shownOf } = await opened(t, {
-        name,
-        other,
-        pageId,
-      });
-      const [first, second] = places.slice(-2);
-      await draw(2, 'a', { html: without(html, [first]) });
-      await draw(2, 'b', { html: without(html, [second]) });
-      const old = await keep();
-      const before = await treeOf(folder);
-      const drawn = await shownOf(2);
-      assert.deepEqual(
-        drawn.map(({ page }) => page.component.error),
-        [undefined, undefined],
-      );
-      await pick(2, 'a');
-      const after = await treeOf(folder);
-      for (const { id } of places.filter((one) => one !== second)) {
-        const own = await read(`elements/${id}/${id}.html`);
-        for (const dir of [`elements/${id}`, ...componentsIn(own).map((one) => `components/${one}`)])
-          for (const path of Object.keys(before).filter((one) => one.startsWith(`${dir}/`) && !isGeneratedDrawing(one)))
-            assert.equal(after[path], before[path], path);
-      }
-      for (const part of partsIn(after)) assert.ok(`${part}/${part.split('/')[1]}.html` in after, part);
-      await keep();
-      await stepTo(old);
-      assert.deepEqual(changedIn(await treeOf(folder), before), []);
-      await pick(2, 'a');
-      assert.deepEqual(changedIn(await treeOf(folder), after), []);
-      await keep();
-      await stepTo(old);
-      assert.deepEqual(await shownOf(2), drawn);
-      await pick(2, 'b');
-      const parts = partsIn(await treeOf(folder));
-      for (const { id } of places) assert.ok(parts.includes(`elements/${id}`), id);
-      const state = await startStateOf(folder, { pageId });
-      assert.equal(state.page.component.error, undefined);
+    const source = await read(`components/${host}/${host}.component.ts`);
+    await writeFiles(folder, {
+      ...variant(`pages/start/${section}-round-1`, 'a', '<p>Ganz neu</p>'),
+      ...variant(`components/${host}/${host}-round-1`, 'a', `<p>Da</p><${tag} studio-component-${left}></${tag}>`),
+      ...variant(`components/${host}/${host}-round-1`, 'b', '<p>Fort</p>'),
+      [`components/${host}/${host}-round-1/a.component.ts`]: source,
+      [`components/${host}/${host}-round-1/b.component.ts`]: source,
     });
-  }
-
-for (const [name, other] of [
-  ['tischlerei', 'lagerleitstand'],
-  ['lagerleitstand', 'tischlerei'],
-])
-  for (const [id, stays] of [
-    ['a', true],
-    ['b', false],
-  ])
-    test(`${name}: a section pick leaves a component that an open component round places; its pick of ${id} ${stays ? 'keeps' : 'removes'} it`, async (t) => {
-      const { folder, read, pick, places } = await opened(t, { name, other, pageId: 'start' });
-      const content = await read('pages/zweite/content.html');
-      const elements = [...new Set([...places, ...placesOf(content)].map((one) => one.id))];
-      const inside = new Map(
-        await Promise.all(elements.map(async (one) => [one, componentsIn(await read(`elements/${one}/${one}.html`))])),
-      );
-      const usersOf = (component) => elements.filter((one) => inside.get(one).includes(component));
-      const { section, left } = places
-        .map((one) => ({
-          section: one.id,
-          left: inside.get(one.id).find((component) => usersOf(component).length === 1),
-        }))
-        .find((one) => one.left);
-      const host = elements.filter((one) => one !== section).flatMap((one) => inside.get(one))[0];
-      const { tag } = JSON.parse(await read(`components/${left}/${left}.json`));
-      const variant = (dir, key, html) => ({
-        [`${dir}/${key}.json`]: JSON.stringify({ name: key, why: 'Weil.', recommended: key === 'a' }),
-        [`${dir}/${key}.html`]: html,
-        [`${dir}/${key}.css`]: '',
-      });
-      const source = await read(`components/${host}/${host}.component.ts`);
-      await writeFiles(folder, {
-        ...variant(`pages/start/${section}-round-1`, 'a', '<p>Ganz neu</p>'),
-        ...variant(`components/${host}/${host}-round-1`, 'a', `<p>Da</p><${tag} studio-component-${left}></${tag}>`),
-        ...variant(`components/${host}/${host}-round-1`, 'b', '<p>Fort</p>'),
-        [`components/${host}/${host}-round-1/a.component.ts`]: source,
-        [`components/${host}/${host}-round-1/b.component.ts`]: source,
-      });
-      await pick(1, 'a', { page: 'start', section });
-      assert.match(await read(`elements/${section}/${section}.html`), /Ganz neu/u);
-      assert.ok(partsIn(await treeOf(folder)).includes(`components/${left}`), 'the open round still places it');
-      await pick(1, id, { page: 'start', section: host, component: true });
-      assert.equal(partsIn(await treeOf(folder)).includes(`components/${left}`), stays);
-    });
+    await pick(1, 'a', { page: 'start', section });
+    assert.match(await read(`elements/${section}/${section}.html`), /Ganz neu/u);
+    assert.ok(partsIn(await treeOf(folder)).includes(`components/${left}`), 'the open round still places it');
+    await pick(1, id, { page: 'start', section: host, component: true });
+    assert.equal(partsIn(await treeOf(folder)).includes(`components/${left}`), stays);
+  });

@@ -12,14 +12,15 @@ import { copyOfCase } from './case-dir.mjs';
 
 const PAGES = fileURLToPath(new URL('./split-pages', import.meta.url));
 
+export const CASE = {
+  id: 'lagerleitstand',
+  component: 'kennzahl',
+  section: 'kennzahlen',
+  further:
+    '<main><section data-section="team" data-name="Team"><h1>Schicht</h1><p>Früh und spät</p></section></main>',
+};
 export const CASES = [
-  {
-    id: 'lagerleitstand',
-    component: 'kennzahl',
-    section: 'kennzahlen',
-    further:
-      '<main><section data-section="team" data-name="Team"><h1>Schicht</h1><p>Früh und spät</p></section></main>',
-  },
+  CASE,
   {
     id: 'tischlerei',
     component: 'frage',

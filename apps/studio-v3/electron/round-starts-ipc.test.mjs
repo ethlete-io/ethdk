@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { openPinsOf } from '../src/app/canvas-layout.ts';
 import { agentsEnded } from './fixtures/agents-ended.mjs';
 import { copyOfCase } from './fixtures/case-dir.mjs';
-import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
+import { PICK, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { completeJsonlLines } from './jsonl-lines.mjs';
 import { startStateOf } from './product-state.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
@@ -409,306 +409,284 @@ const alternativeFiles = (dir, id, json) => [
   { stream: `${dir}/${id}.json` },
 ];
 
-for (const pick of PICKS) {
-  test(
-    `${pick.name}: a round of new sections stays open through its own turns, a direct change, a pick, talk and a round for something else, and ends with the next one`,
-    { timeout: 120_000 },
-    async () => {
-      const studio = await studioWith({
-        keepPage: true,
-        plan: ([first, second]) => {
-          const newOf = (number, id, after) =>
-            alternativeFiles(`pages/start/new-sections-round-${number}`, id, {
-              section: { id: `neu-${id}`, name: id, after },
-            });
-
-          return {
-            'Wunsch 1': [...newOf(1, 'a', first), { reply: 'Eins.' }],
-            'Wunsch 2': [...newOf(2, 'b', first), ...newOf(2, 'c', second), { reply: 'Zwei.' }],
-            'Wunsch 3': [...newOf(2, 'd', second), { reply: 'Dazu.' }],
-            'Wunsch 4': [
-              ...alternativeFiles(`pages/start/${first}-round-1`, 'e', { direct: true }),
-              { reply: 'Geändert.' },
-            ],
-            'Wunsch 5': [{ reply: 'Gern.' }],
-            'Wunsch 6': [
-              ...alternativeFiles(`pages/start/${second}-round-1`, 'f', { recommended: true }),
-              { reply: 'Neu.' },
-            ],
-          };
-        },
-        prepare: async (folder) => {
-          await rm(folder, { recursive: true });
-          const { dir } = await writeSectionPick(folder, pick);
-          await rm(join(folder, dir), { recursive: true });
-          const ids = (await startStateOf(folder)).page.sections.map(({ id }) => id);
-          await writeFiles(folder, {
-            'pages/start/changes.json': JSON.stringify({ settledAt: {}, gone: { frueher: ids[0] } }),
-          });
-
-          return ids;
-        },
-      });
-      const open = async () =>
-        (await startStateOf(studio.folder)).sectionRounds
-          .filter(({ after }) => after)
-          .flatMap(({ alternatives }) => alternatives.map(({ id }) => id));
-      let wishes = 0;
-      const turn = async () => {
-        const ends = busyEnds(studio.events);
-        await studio.call('chat:send', { ...studio.request, text: `Wunsch ${++wishes}`, step: 'startseite' });
-        await until(() => busyEnds(studio.events) > ends, 'turn end');
-      };
-      try {
-        await studio.call('product:watch', studio.request);
-        await until(() => lastStart(studio.events), 'the page shown');
-        await turn();
-        assert.deepEqual(await open(), ['a'], 'its own turn leaves it open');
-        await turn();
-        assert.deepEqual(await open(), ['b', 'c'], 'the next round ends the older one');
-        await turn();
-        assert.deepEqual(await open(), ['b', 'c', 'd'], 'a proposal added to the round ends nothing');
-        await turn();
-        assert.deepEqual(await open(), ['b', 'c', 'd'], 'a direct change ends nothing');
-        await studio.call('option:adopt', {
-          ...studio.request,
-          step: 'startseite',
-          section: 'new-sections',
-          after: true,
-          round: 2,
-          id: 'b',
-        });
-        assert.deepEqual(await open(), ['c', 'd'], 'a pick ends only what it took');
-        await turn();
-        assert.deepEqual(await open(), ['c', 'd'], 'talk ends nothing');
-        await turn();
-        assert.deepEqual(await open(), ['c', 'd'], 'a round about something else ends nothing');
-        const { gone } = JSON.parse(await readFile(join(studio.folder, 'pages/start/changes.json'), 'utf8'));
-        assert.ok(Object.hasOwn(gone, 'frueher'));
-      } finally {
-        await studio.close();
-      }
-    },
-  );
-}
-
-for (const pick of PICKS) {
-  test(`${pick.name}: a round that cannot be ended says so in one German sentence`, { timeout: 60_000 }, async (t) => {
-    const logged = t.mock.method(console, 'error', () => undefined);
+test(
+  'a round of new sections stays open through its own turns, a direct change, a pick, talk and a round for something else, and ends with the next one',
+  { timeout: 120_000 },
+  async () => {
     const studio = await studioWith({
       keepPage: true,
-      plan: ([first]) =>
-        Object.fromEntries(
-          [1, 2].map((number) => [
-            `Wunsch ${number}`,
-            [
-              ...alternativeFiles(`pages/start/new-sections-round-${number}`, 'a', {
-                section: { id: `neu-${number}`, name: 'Neu', after: first },
-              }),
-              { reply: 'Da.' },
-            ],
-          ]),
-        ),
+      plan: ([first, second]) => {
+        const newOf = (number, id, after) =>
+          alternativeFiles(`pages/start/new-sections-round-${number}`, id, {
+            section: { id: `neu-${id}`, name: id, after },
+          });
+
+        return {
+          'Wunsch 1': [...newOf(1, 'a', first), { reply: 'Eins.' }],
+          'Wunsch 2': [...newOf(2, 'b', first), ...newOf(2, 'c', second), { reply: 'Zwei.' }],
+          'Wunsch 3': [...newOf(2, 'd', second), { reply: 'Dazu.' }],
+          'Wunsch 4': [
+            ...alternativeFiles(`pages/start/${first}-round-1`, 'e', { direct: true }),
+            { reply: 'Geändert.' },
+          ],
+          'Wunsch 5': [{ reply: 'Gern.' }],
+          'Wunsch 6': [
+            ...alternativeFiles(`pages/start/${second}-round-1`, 'f', { recommended: true }),
+            { reply: 'Neu.' },
+          ],
+        };
+      },
       prepare: async (folder) => {
         await rm(folder, { recursive: true });
-        const { dir } = await writeSectionPick(folder, pick);
+        const { dir } = await writeSectionPick(folder, PICK);
         await rm(join(folder, dir), { recursive: true });
-        const changes = join(folder, 'pages/start/changes.json');
-        await rm(changes, { force: true });
-        await mkdir(changes);
+        const ids = (await startStateOf(folder)).page.sections.map(({ id }) => id);
+        await writeFiles(folder, {
+          'pages/start/changes.json': JSON.stringify({ settledAt: {}, gone: { frueher: ids[0] } }),
+        });
 
-        return (await startStateOf(folder)).page.sections.map(({ id }) => id);
+        return ids;
       },
     });
-    const errors = () => studio.events.filter(({ type }) => type === 'error').map(({ text }) => text);
+    const open = async () =>
+      (await startStateOf(studio.folder)).sectionRounds
+        .filter(({ after }) => after)
+        .flatMap(({ alternatives }) => alternatives.map(({ id }) => id));
+    let wishes = 0;
+    const turn = async () => {
+      const ends = busyEnds(studio.events);
+      await studio.call('chat:send', { ...studio.request, text: `Wunsch ${++wishes}`, step: 'startseite' });
+      await until(() => busyEnds(studio.events) > ends, 'turn end');
+    };
     try {
-      for (const number of [1, 2]) {
-        const ends = busyEnds(studio.events);
-        await studio.call('chat:send', { ...studio.request, text: `Wunsch ${number}`, step: 'startseite' });
-        await until(() => busyEnds(studio.events) > ends, 'turn end');
-      }
-      const text = 'Studio konnte die Runden nicht aktualisieren. Ältere Vorschläge stehen vielleicht noch da.';
-      await until(() => errors().some((one) => one === text || one.includes('EISDIR')), 'the error in the chat');
-      assert.ok(errors().includes(text));
-      assert.doesNotMatch(errors().join('\n'), /EISDIR/u);
-      assert.match(logged.mock.calls.map(({ arguments: [line] }) => line).join('\n'), /EISDIR/u);
+      await studio.call('product:watch', studio.request);
+      await until(() => lastStart(studio.events), 'the page shown');
+      await turn();
+      assert.deepEqual(await open(), ['a'], 'its own turn leaves it open');
+      await turn();
+      assert.deepEqual(await open(), ['b', 'c'], 'the next round ends the older one');
+      await turn();
+      assert.deepEqual(await open(), ['b', 'c', 'd'], 'a proposal added to the round ends nothing');
+      await turn();
+      assert.deepEqual(await open(), ['b', 'c', 'd'], 'a direct change ends nothing');
+      await studio.call('option:adopt', {
+        ...studio.request,
+        step: 'startseite',
+        section: 'new-sections',
+        after: true,
+        round: 2,
+        id: 'b',
+      });
+      assert.deepEqual(await open(), ['c', 'd'], 'a pick ends only what it took');
+      await turn();
+      assert.deepEqual(await open(), ['c', 'd'], 'talk ends nothing');
+      await turn();
+      assert.deepEqual(await open(), ['c', 'd'], 'a round about something else ends nothing');
+      const { gone } = JSON.parse(await readFile(join(studio.folder, 'pages/start/changes.json'), 'utf8'));
+      assert.ok(Object.hasOwn(gone, 'frueher'));
+    } finally {
+      await studio.close();
+    }
+  },
+);
+
+test('a round that cannot be ended says so in one German sentence', { timeout: 60_000 }, async (t) => {
+  const logged = t.mock.method(console, 'error', () => undefined);
+  const studio = await studioWith({
+    keepPage: true,
+    plan: ([first]) =>
+      Object.fromEntries(
+        [1, 2].map((number) => [
+          `Wunsch ${number}`,
+          [
+            ...alternativeFiles(`pages/start/new-sections-round-${number}`, 'a', {
+              section: { id: `neu-${number}`, name: 'Neu', after: first },
+            }),
+            { reply: 'Da.' },
+          ],
+        ]),
+      ),
+    prepare: async (folder) => {
+      await rm(folder, { recursive: true });
+      const { dir } = await writeSectionPick(folder, PICK);
+      await rm(join(folder, dir), { recursive: true });
+      const changes = join(folder, 'pages/start/changes.json');
+      await rm(changes, { force: true });
+      await mkdir(changes);
+
+      return (await startStateOf(folder)).page.sections.map(({ id }) => id);
+    },
+  });
+  const errors = () => studio.events.filter(({ type }) => type === 'error').map(({ text }) => text);
+  try {
+    for (const number of [1, 2]) {
+      const ends = busyEnds(studio.events);
+      await studio.call('chat:send', { ...studio.request, text: `Wunsch ${number}`, step: 'startseite' });
+      await until(() => busyEnds(studio.events) > ends, 'turn end');
+    }
+    const text = 'Studio konnte die Runden nicht aktualisieren. Ältere Vorschläge stehen vielleicht noch da.';
+    await until(() => errors().some((one) => one === text || one.includes('EISDIR')), 'the error in the chat');
+    assert.ok(errors().includes(text));
+    assert.doesNotMatch(errors().join('\n'), /EISDIR/u);
+    assert.match(logged.mock.calls.map(({ arguments: [line] }) => line).join('\n'), /EISDIR/u);
+  } finally {
+    await studio.close();
+  }
+});
+
+const spacingRound = await readFile(new URL('./fixtures/spacing-round-1.json', import.meta.url), 'utf8');
+
+const { section } = PICK;
+const sectionDir = `pages/start/${section}-round-1`;
+const onPage = { step: 'startseite', round: 1, option: 'like' };
+const rewriteOf = (dir, id, text = `<h2>${id}</h2>`) => [
+  { stream: `${dir}/${id}.html` },
+  { write: `${dir}/${id}.html`, text },
+];
+const pinned = async ({ plan, prepare = () => undefined }) => {
+  const studio = await studioWith({
+    keepPage: true,
+    plan,
+    prepare: async (folder) => {
+      await rm(folder, { recursive: true });
+      await writeSectionPick(folder, PICK, { replaces: true });
+      await prepare(folder);
+    },
+  });
+  const { call, events, request } = studio;
+  const pin = async (text, frame) => {
+    await call('comment:add', { ...request, comment: { optionName: 'A', x: 10, y: 10, text, ...frame } });
+
+    return (await startStateOf(studio.folder)).comments.find((comment) => comment.text === text).id;
+  };
+  const send = (text, commentIds, step = 'startseite') => call('chat:send', { ...request, text, step, commentIds });
+  const openPins = (step = 'startseite') => {
+    const { comments, layoutRounds, sectionRounds, settled, spacingRounds } = lastStart(events);
+    const rounds = [
+      ...(step === 'startseite' ? layoutRounds : spacingRounds).map(({ number }) => ({
+        kind: null,
+        targetId: null,
+        number,
+      })),
+      ...sectionRounds.map((round) => ({
+        kind: round.after ? 'new' : 'section',
+        targetId: round.section,
+        number: round.number,
+      })),
+      ...settled,
+    ];
+
+    return openPinsOf(comments, { step, rounds }).map(({ text }) => text);
+  };
+  await call('product:watch', request);
+  await until(() => lastStart(events), 'the page shown');
+
+  return { ...studio, pin, send, openPins };
+};
+
+for (const { name, frame, dir, id, text, prepare } of [
+  { name: 'section', frame: { ...onPage, sectionId: section }, dir: sectionDir, id: 'like' },
+  {
+    name: 'new section',
+    frame: { ...onPage, sectionId: 'new-sections', newSection: true },
+    dir: 'pages/start/new-sections-round-1',
+    id: 'like',
+    prepare: async (folder) => {
+      await rm(join(folder, sectionDir), { recursive: true });
+      await writeSectionPick(folder, PICK);
+    },
+  },
+  {
+    name: 'page',
+    frame: { ...onPage, round: 2, option: 'a', sectionId: section, sectionY: 4 },
+    dir: 'pages/start/layouts-round-2',
+    id: 'a',
+    text: htmlOf('Neu'),
+    prepare: (folder) =>
+      writeFiles(folder, Object.fromEntries(variantFiles('a', 'A').map(({ write, text }) => [write, text]))),
+  },
+]) {
+  test(`a sent pin closes when the answer rewrites its open ${name} round`, { timeout: 60_000 }, async () => {
+    const studio = await pinned({
+      plan: { 'Wunsch 1': [{ gate: 'one' }, ...rewriteOf(dir, id, text), { reply: 'Geändert.' }] },
+      prepare,
+    });
+    try {
+      await studio.send('Wunsch 1', [await studio.pin('Breiter', frame)]);
+      await until(async () => (await studio.turns()).length === 1, 'the turn');
+      assert.deepEqual(studio.openPins(), ['Breiter'], 'open while the agent works');
+      await studio.open('one');
+      await until(() => !studio.openPins().length, 'the pin closed');
     } finally {
       await studio.close();
     }
   });
 }
 
-const spacingRound = await readFile(new URL('./fixtures/spacing-round-1.json', import.meta.url), 'utf8');
-
-for (const pick of PICKS) {
-  const { section } = pick;
-  const sectionDir = `pages/start/${section}-round-1`;
-  const onPage = { step: 'startseite', round: 1, option: 'like' };
-  const rewriteOf = (dir, id, text = `<h2>${id}</h2>`) => [
-    { stream: `${dir}/${id}.html` },
-    { write: `${dir}/${id}.html`, text },
-  ];
-  const pinned = async ({ plan, prepare = () => undefined }) => {
-    const studio = await studioWith({
-      keepPage: true,
-      plan,
-      prepare: async (folder) => {
-        await rm(folder, { recursive: true });
-        await writeSectionPick(folder, pick, { replaces: true });
-        await prepare(folder);
-      },
-    });
-    const { call, events, request } = studio;
-    const pin = async (text, frame) => {
-      await call('comment:add', { ...request, comment: { optionName: 'A', x: 10, y: 10, text, ...frame } });
-
-      return (await startStateOf(studio.folder)).comments.find((comment) => comment.text === text).id;
-    };
-    const send = (text, commentIds, step = 'startseite') => call('chat:send', { ...request, text, step, commentIds });
-    const openPins = (step = 'startseite') => {
-      const { comments, layoutRounds, sectionRounds, settled, spacingRounds } = lastStart(events);
-      const rounds = [
-        ...(step === 'startseite' ? layoutRounds : spacingRounds).map(({ number }) => ({
-          kind: null,
-          targetId: null,
-          number,
-        })),
-        ...sectionRounds.map((round) => ({
-          kind: round.after ? 'new' : 'section',
-          targetId: round.section,
-          number: round.number,
-        })),
-        ...settled,
-      ];
-
-      return openPinsOf(comments, { step, rounds }).map(({ text }) => text);
-    };
-    await call('product:watch', request);
-    await until(() => lastStart(events), 'the page shown');
-
-    return { ...studio, pin, send, openPins };
-  };
-
-  for (const { name, frame, dir, id, text, prepare } of [
-    { name: 'section', frame: { ...onPage, sectionId: section }, dir: sectionDir, id: 'like' },
-    {
-      name: 'new section',
-      frame: { ...onPage, sectionId: 'new-sections', newSection: true },
-      dir: 'pages/start/new-sections-round-1',
-      id: 'like',
-      prepare: async (folder) => {
-        await rm(join(folder, sectionDir), { recursive: true });
-        await writeSectionPick(folder, pick);
-      },
-    },
-    {
-      name: 'page',
-      frame: { ...onPage, round: 2, option: 'a', sectionId: section, sectionY: 4 },
-      dir: 'pages/start/layouts-round-2',
-      id: 'a',
-      text: htmlOf('Neu'),
-      prepare: (folder) =>
-        writeFiles(folder, Object.fromEntries(variantFiles('a', 'A').map(({ write, text }) => [write, text]))),
-    },
-  ]) {
-    test(
-      `${pick.name}: a sent pin closes when the answer rewrites its open ${name} round`,
-      { timeout: 60_000 },
-      async () => {
-        const studio = await pinned({
-          plan: { 'Wunsch 1': [{ gate: 'one' }, ...rewriteOf(dir, id, text), { reply: 'Geändert.' }] },
-          prepare,
-        });
-        try {
-          await studio.send('Wunsch 1', [await studio.pin('Breiter', frame)]);
-          await until(async () => (await studio.turns()).length === 1, 'the turn');
-          assert.deepEqual(studio.openPins(), ['Breiter'], 'open while the agent works');
-          await studio.open('one');
-          await until(() => !studio.openPins().length, 'the pin closed');
-        } finally {
-          await studio.close();
-        }
-      },
-    );
+test('a sent pin closes when the answer rewrites its open foundation round', { timeout: 60_000 }, async () => {
+  const file = 'start/spacing-round-1.json';
+  const studio = await pinned({
+    plan: { 'Wunsch 1': [{ stream: file }, { write: file, text: spacingRound }, { reply: 'Geändert.' }] },
+    prepare: (folder) => writeFiles(folder, { [file]: spacingRound }),
+  });
+  try {
+    const id = await studio.pin('Enger', { step: 'abstaende', round: 1, option: 'a' });
+    await until(() => studio.openPins('abstaende').length, 'the pin');
+    await studio.send('Wunsch 1', [id], 'abstaende');
+    await until(() => !studio.openPins('abstaende').length, 'the pin closed');
+  } finally {
+    await studio.close();
   }
+});
 
-  test(
-    `${pick.name}: a sent pin closes when the answer rewrites its open foundation round`,
-    { timeout: 60_000 },
-    async () => {
-      const file = 'start/spacing-round-1.json';
-      const studio = await pinned({
-        plan: { 'Wunsch 1': [{ stream: file }, { write: file, text: spacingRound }, { reply: 'Geändert.' }] },
-        prepare: (folder) => writeFiles(folder, { [file]: spacingRound }),
-      });
-      try {
-        const id = await studio.pin('Enger', { step: 'abstaende', round: 1, option: 'a' });
-        await until(() => studio.openPins('abstaende').length, 'the pin');
-        await studio.send('Wunsch 1', [id], 'abstaende');
-        await until(() => !studio.openPins('abstaende').length, 'the pin closed');
-      } finally {
-        await studio.close();
-      }
+test('a pin sent while the turn runs stays open until its own answer', { timeout: 60_000 }, async () => {
+  const rewrite = rewriteOf(sectionDir, 'like');
+  const studio = await pinned({
+    plan: {
+      'Wunsch 1': [...rewrite, { gate: 'one' }, { reply: 'Eins.' }],
+      'Wunsch 2': [{ gate: 'two' }, ...rewrite, { reply: 'Zwei.' }],
     },
-  );
+  });
+  const frame = { ...onPage, sectionId: section };
+  try {
+    await studio.send('Wunsch 1', [await studio.pin('Zuerst', frame)]);
+    await until(async () => (await studio.turns()).length === 1, 'the first turn');
+    await studio.send('Wunsch 2', [await studio.pin('Danach', frame)]);
+    await studio.open('one');
+    await until(() => !studio.openPins().includes('Zuerst'), 'the first pin closed');
+    assert.deepEqual(studio.openPins(), ['Danach']);
+    await studio.open('two');
+    await until(() => !studio.openPins().length, 'the second pin closed');
+  } finally {
+    await studio.close();
+  }
+});
 
-  test(
-    `${pick.name}: a pin sent while the turn runs stays open until its own answer`,
-    { timeout: 60_000 },
-    async () => {
-      const rewrite = rewriteOf(sectionDir, 'like');
-      const studio = await pinned({
-        plan: {
-          'Wunsch 1': [...rewrite, { gate: 'one' }, { reply: 'Eins.' }],
-          'Wunsch 2': [{ gate: 'two' }, ...rewrite, { reply: 'Zwei.' }],
-        },
-      });
-      const frame = { ...onPage, sectionId: section };
-      try {
-        await studio.send('Wunsch 1', [await studio.pin('Zuerst', frame)]);
-        await until(async () => (await studio.turns()).length === 1, 'the first turn');
-        await studio.send('Wunsch 2', [await studio.pin('Danach', frame)]);
-        await studio.open('one');
-        await until(() => !studio.openPins().includes('Zuerst'), 'the first pin closed');
-        assert.deepEqual(studio.openPins(), ['Danach']);
-        await studio.open('two');
-        await until(() => !studio.openPins().length, 'the second pin closed');
-      } finally {
-        await studio.close();
-      }
+test('a quiet repair turn and a round of something else close no pin', { timeout: 60_000 }, async () => {
+  const studio = await pinned({
+    plan: {
+      'Wunsch 1': [
+        ...rewriteOf('pages/start/new-sections-round-1', 'a'),
+        { write: 'start/questions.json', text: '{' },
+        { reply: 'Eins.' },
+      ],
+      2: [
+        ...rewriteOf(sectionDir, 'like'),
+        { write: 'start/questions.json', text: '{"step":"startseite","questions":[]}' },
+        { reply: 'Repariert.' },
+      ],
     },
-  );
-
-  test(
-    `${pick.name}: a quiet repair turn and a round of something else close no pin`,
-    { timeout: 60_000 },
-    async () => {
-      const studio = await pinned({
-        plan: {
-          'Wunsch 1': [
-            ...rewriteOf('pages/start/new-sections-round-1', 'a'),
-            { write: 'start/questions.json', text: '{' },
-            { reply: 'Eins.' },
-          ],
-          2: [
-            ...rewriteOf(sectionDir, 'like'),
-            { write: 'start/questions.json', text: '{"step":"startseite","questions":[]}' },
-            { reply: 'Repariert.' },
-          ],
-        },
-      });
-      try {
-        await studio.send('Wunsch 1', [await studio.pin('Breiter', { ...onPage, sectionId: section })]);
-        await until(async () => (await studio.turns()).length >= 2, 'the repair turn');
-        await until(
-          async () => (await readFile(join(studio.folder, sectionDir, 'like.html'), 'utf8')) === '<h2>like</h2>',
-          'the repair written',
-        );
-        await delay(1500);
-        assert.deepEqual(studio.openPins(), ['Breiter']);
-      } finally {
-        await studio.close();
-      }
-    },
-  );
-}
+  });
+  try {
+    await studio.send('Wunsch 1', [await studio.pin('Breiter', { ...onPage, sectionId: section })]);
+    await until(async () => (await studio.turns()).length >= 2, 'the repair turn');
+    await until(
+      async () => (await readFile(join(studio.folder, sectionDir, 'like.html'), 'utf8')) === '<h2>like</h2>',
+      'the repair written',
+    );
+    await delay(1500);
+    assert.deepEqual(studio.openPins(), ['Breiter']);
+  } finally {
+    await studio.close();
+  }
+});

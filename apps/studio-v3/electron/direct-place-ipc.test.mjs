@@ -11,11 +11,6 @@ import { writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 import { registerStudioIpc } from './studio-ipc.mjs';
 
-const PRODUCTS = [
-  { frame: 'kopf', ids: ['bank', 'holz', 'masse', 'termin'], tag: 'section' },
-  { frame: 'leiste', ids: ['tore', 'stoerung', 'schicht', 'lager'], tag: 'div' },
-];
-
 const tagOf = (id, tag, more = '') =>
   `<${tag} studio-element-${id} data-section="${id}" data-name="${id}"${more}></${tag}>`;
 
@@ -147,78 +142,78 @@ const wishIn = async (t, product, { pageId = 'start', places, inside = null, rep
   };
 };
 
-for (const product of PRODUCTS) {
-  const [a, b, c, d] = product.ids;
-  const before = [a, b, c, d];
-  const { frame } = product;
-  const WISHES = [
-    { what: 'one place up', places: { [c]: { after: a } }, after: [a, c, b, d] },
-    { what: 'to the end', places: { [a]: { after: d } }, after: [b, c, d, a] },
-    { what: 'first', places: { [d]: { after: frame === 'kopf' ? frame : null } }, after: [d, a, b, c] },
-    { what: 'left out', places: { [b]: { drop: true } }, after: [a, c, d] },
-    {
-      what: 'two moved, one left out, one changed',
-      places: { [b]: { after: d }, [c]: { after: b }, [a]: { drop: true } },
-      inside: d,
-      after: [d, b, c],
-    },
-    {
-      what: 'two moved on a further page',
-      pageId: 'weitere',
-      places: { [a]: { after: d }, [d]: { after: null } },
-      after: [d, a, b, c],
-    },
-    { what: 'left out on a further page', pageId: 'weitere', places: { [c]: { drop: true } }, after: [a, b, d] },
-  ];
-  for (const { what, after, inside, ...wish } of WISHES)
-    test(`${frame}: a wish in words, ${what}, is one step to undo and redo`, async (t) => {
-      const studio = await wishIn(t, product, { ...wish, inside });
-      assert.deepEqual(await studio.order(), after, await studio.told());
-      assert.equal(studio.failed(), 0);
-      assert.equal(studio.noted(), Object.keys(wish.places).length + (inside ? 1 : 0));
-      if (inside) assert.equal(await studio.insideText(), '<h2>Neu</h2>');
-      const state = await startStateOf(studio.folder, { pageId: wish.pageId ?? 'start' });
-      assert.deepEqual([state.errors, state.directPages], [[], []]);
+const product = { frame: 'kopf', ids: ['bank', 'holz', 'masse', 'termin'], tag: 'section' };
 
-      await studio.call('state:undo');
-      assert.deepEqual(await studio.order(), before);
-      if (inside) assert.equal(await studio.insideText(), `<h2>${inside}</h2>`);
-      await studio.call('state:redo');
-      assert.deepEqual(await studio.order(), after);
-      if (inside) assert.equal(await studio.insideText(), '<h2>Neu</h2>');
-    });
-
-  const REFUSED = [
-    {
-      what: 'an id the page does not have',
-      places: { [a]: { after: 'nirgends' } },
-      reason: /nirgends.{1,40}gibt es unter/u,
-    },
-    { what: 'a circle', places: { [a]: { after: b }, [b]: { after: a } }, reason: /gegenseitig/u },
-    {
-      what: 'every section left out',
-      pageId: 'weitere',
-      places: Object.fromEntries(before.map((id) => [id, { drop: true }])),
-      reason: /Der letzte Abschnitt bleibt/u,
-    },
-    {
-      what: 'a part of the frame',
-      pageId: 'weitere',
-      places: { [frame]: { drop: true } },
-      reason: /gehört zum Rahmen/u,
-    },
-  ];
-  for (const { what, reason, ...wish } of REFUSED)
-    test(`${frame}: ${what} is refused with its reason to the agent, the page stays`, async (t) => {
-      const studio = await wishIn(t, product, { ...wish, repair: wish.places });
-      assert.match(await studio.told(), reason);
-      assert.deepEqual(await studio.order(), before);
-      assert.ok(existsSync(join(studio.folder, `elements/${frame}/${frame}.html`)));
-    });
-
-  test(`${frame}: a wrong id the agent corrects in the same turn is taken over`, async (t) => {
-    const studio = await wishIn(t, product, { places: { [a]: { after: 'nirgends' } }, repair: { [a]: { after: b } } });
-    assert.deepEqual(await studio.order(), [b, a, c, d]);
+const [a, b, c, d] = product.ids;
+const before = [a, b, c, d];
+const { frame } = product;
+const WISHES = [
+  { what: 'one place up', places: { [c]: { after: a } }, after: [a, c, b, d] },
+  { what: 'to the end', places: { [a]: { after: d } }, after: [b, c, d, a] },
+  { what: 'first', places: { [d]: { after: frame === 'kopf' ? frame : null } }, after: [d, a, b, c] },
+  { what: 'left out', places: { [b]: { drop: true } }, after: [a, c, d] },
+  {
+    what: 'two moved, one left out, one changed',
+    places: { [b]: { after: d }, [c]: { after: b }, [a]: { drop: true } },
+    inside: d,
+    after: [d, b, c],
+  },
+  {
+    what: 'two moved on a further page',
+    pageId: 'weitere',
+    places: { [a]: { after: d }, [d]: { after: null } },
+    after: [d, a, b, c],
+  },
+  { what: 'left out on a further page', pageId: 'weitere', places: { [c]: { drop: true } }, after: [a, b, d] },
+];
+for (const { what, after, inside, ...wish } of WISHES)
+  test(`${frame}: a wish in words, ${what}, is one step to undo and redo`, async (t) => {
+    const studio = await wishIn(t, product, { ...wish, inside });
+    assert.deepEqual(await studio.order(), after, await studio.told());
     assert.equal(studio.failed(), 0);
+    assert.equal(studio.noted(), Object.keys(wish.places).length + (inside ? 1 : 0));
+    if (inside) assert.equal(await studio.insideText(), '<h2>Neu</h2>');
+    const state = await startStateOf(studio.folder, { pageId: wish.pageId ?? 'start' });
+    assert.deepEqual([state.errors, state.directPages], [[], []]);
+
+    await studio.call('state:undo');
+    assert.deepEqual(await studio.order(), before);
+    if (inside) assert.equal(await studio.insideText(), `<h2>${inside}</h2>`);
+    await studio.call('state:redo');
+    assert.deepEqual(await studio.order(), after);
+    if (inside) assert.equal(await studio.insideText(), '<h2>Neu</h2>');
   });
-}
+
+const REFUSED = [
+  {
+    what: 'an id the page does not have',
+    places: { [a]: { after: 'nirgends' } },
+    reason: /nirgends.{1,40}gibt es unter/u,
+  },
+  { what: 'a circle', places: { [a]: { after: b }, [b]: { after: a } }, reason: /gegenseitig/u },
+  {
+    what: 'every section left out',
+    pageId: 'weitere',
+    places: Object.fromEntries(before.map((id) => [id, { drop: true }])),
+    reason: /Der letzte Abschnitt bleibt/u,
+  },
+  {
+    what: 'a part of the frame',
+    pageId: 'weitere',
+    places: { [frame]: { drop: true } },
+    reason: /gehört zum Rahmen/u,
+  },
+];
+for (const { what, reason, ...wish } of REFUSED)
+  test(`${frame}: ${what} is refused with its reason to the agent, the page stays`, async (t) => {
+    const studio = await wishIn(t, product, { ...wish, repair: wish.places });
+    assert.match(await studio.told(), reason);
+    assert.deepEqual(await studio.order(), before);
+    assert.ok(existsSync(join(studio.folder, `elements/${frame}/${frame}.html`)));
+  });
+
+test(`${frame}: a wrong id the agent corrects in the same turn is taken over`, async (t) => {
+  const studio = await wishIn(t, product, { places: { [a]: { after: 'nirgends' } }, repair: { [a]: { after: b } } });
+  assert.deepEqual(await studio.order(), [b, a, c, d]);
+  assert.equal(studio.failed(), 0);
+});

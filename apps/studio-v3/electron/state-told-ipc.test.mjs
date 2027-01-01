@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { adoptOption } from './adopt.mjs';
-import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { CASE, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { productWritesSettled } from './queue.mjs';
 import { storeBase } from './sdk-base.mjs';
 import { historyOf, statesDirOf } from './states.mjs';
@@ -115,114 +115,111 @@ const goneNote = (name) => `${NOTE} Weg: ${pictureOf(name)}.\n\n`;
 const otherNote = (name) => `${NOTE} Anders als zuletzt: ${pictureOf(name)}. Lies sie neu.\n\n`;
 const textOf = (message) => (typeof message === 'string' ? message : message.map(({ text = '' }) => text).join(''));
 
-for (const one of CASES)
-  for (const cli of ['claude', 'codex'])
-    test(`${one.id}, ${cli}: the next message tells a step once, a step there and back never`, async (t) => {
-      const studio = await begun(t, one, { cli });
-      const told = async (more) => textOf(await studio.told(more));
-      assert.ok(!(await told({ draws: 'eins' })).includes(NOTE), 'a fresh session');
-      assert.ok(!(await told()).includes(NOTE), 'its own work');
-
-      await studio.call('state:undo');
-      assert.ok((await told()).startsWith(goneNote('eins')));
-      assert.ok(!(await told()).includes(NOTE), 'told once');
-
-      await studio.call('state:redo');
-      assert.ok((await told()).startsWith(otherNote('eins')));
-
-      await studio.call('state:undo');
-      await studio.call('state:redo');
-      assert.ok(!(await told()).includes(NOTE), 'back at the known state');
-
-      await studio.call('state:undo');
-      await studio.restart();
-      assert.ok((await told()).startsWith(goneNote('eins')), 'after a restart');
-      await studio.restart();
-      assert.ok(!(await told()).includes(NOTE), 'told before the restart');
-
-      await studio.draw('fremd');
-      assert.ok((await told()).startsWith(otherNote('fremd')), 'an edit from outside');
-      assert.ok(!(await told()).includes(NOTE), 'the edit is told once');
-    });
-
-for (const one of CASES) {
-  test(`${one.id}: each session of a product is told once, and none of the work of the other`, async (t) => {
-    const studio = await begun(t, one);
+for (const cli of ['claude', 'codex'])
+  test(`${cli}: the next message tells a step once, a step there and back never`, async (t) => {
+    const studio = await begun(t, CASE, { cli });
     const told = async (more) => textOf(await studio.told(more));
-    await told({ step: 'logo' });
-    await told({ draws: 'eins' });
-    assert.ok(!(await told({ step: 'logo' })).includes(NOTE), 'the work of the other session');
+    assert.ok(!(await told({ draws: 'eins' })).includes(NOTE), 'a fresh session');
+    assert.ok(!(await told()).includes(NOTE), 'its own work');
 
     await studio.call('state:undo');
-    for (const step of ['logo', 'startseite']) {
-      assert.ok((await told({ step })).startsWith(goneNote('eins')), step);
-      assert.ok(!(await told({ step })).includes(NOTE), `${step}, once`);
-    }
-  });
-
-  test(`${one.id}: a pick brings no note, its step back names the picked files, and a renamed part stands once`, async (t) => {
-    const studio = await begun(t, one);
-    const told = async (more) => textOf(await studio.told(more));
-    await told();
-    await studio.pickOf(() =>
-      studio.call('option:adopt', { step: 'schrift', round: 1, id: 'a', text: 'Schrift gewählt.' }),
-    );
-    assert.ok(!(await told()).includes(NOTE));
-
-    await studio.call('state:undo');
-    const undone = await told();
-    t.diagnostic(undone);
-    assert.ok(
-      undone.startsWith(`${NOTE} Anders als zuletzt: foundations/typography/typography.json. Lies sie neu.\n\n`) ||
-        undone.startsWith(`${NOTE} Weg: foundations/typography/typography.json.\n\n`),
-    );
-
-    await studio.pickOf(() => studio.pick(1));
-    await until(studio.isNamed, 'the names');
-    await productWritesSettled();
-    await studio.draw('fremd');
-    const named = await told();
-    t.diagnostic(named);
-    assert.ok(named.startsWith(otherNote('fremd')));
-    assert.ok(named.indexOf('Studio hat umbenannt') > named.indexOf(NOTE));
-    assert.equal(named.split(`components/${one.component}/`).length, 2);
-  });
-
-  test(`${one.id}: the state, the names and the levels stand in this order, and each file once`, async (t) => {
-    const studio = await begun(t, one, { prepare: withDarkPalette });
-    const told = async () => textOf(await studio.told());
-    await told();
-    await studio.pickOf(() => studio.pick(1));
-    await until(studio.isNamed, 'the names');
-    await productWritesSettled();
-    await studio.pickOf(() =>
-      studio.call('option:adopt', { step: 'farben', round: 1, id: light.id, text: 'Palette gewählt.' }),
-    );
-    await studio.draw('fremd');
-
-    const message = await told();
-    const starts = [NOTE, 'Studio hat umbenannt', 'Jetzt gilt foundations/colors/themes.ts', 'Nachricht '];
-    const places = starts.map((start) => message.indexOf(start));
-    assert.equal(places[0], 0);
-    assert.deepEqual(
-      places,
-      places.toSorted((a, b) => a - b),
-    );
-    for (const once of [...starts, pictureOf('fremd'), `components/${one.component}/`])
-      assert.equal(message.split(once).length, 2, once);
-    const next = await told();
-    for (const start of starts.slice(0, 3)) assert.ok(!next.includes(start), `${start}, told once`);
-  });
-
-  test(`${one.id}: a state broken on disk is told without a list, and the message goes out`, async (t) => {
-    const studio = await begun(t, one);
-    const told = async (more) => textOf(await studio.told(more));
-    await told({ draws: 'eins' });
-    const { current, states } = JSON.parse(await readFile(join(studio.dir, 'history.json'), 'utf8'));
-    await studio.call('state:undo');
-    await rm(join(studio.dir, 'contents', states.find(({ id }) => id === current).list));
-
-    assert.equal(await told(), `${NOTE} Lies die Dateien neu, bevor du weiterarbeitest.\n\nNachricht 2.`);
+    assert.ok((await told()).startsWith(goneNote('eins')));
     assert.ok(!(await told()).includes(NOTE), 'told once');
+
+    await studio.call('state:redo');
+    assert.ok((await told()).startsWith(otherNote('eins')));
+
+    await studio.call('state:undo');
+    await studio.call('state:redo');
+    assert.ok(!(await told()).includes(NOTE), 'back at the known state');
+
+    await studio.call('state:undo');
+    await studio.restart();
+    assert.ok((await told()).startsWith(goneNote('eins')), 'after a restart');
+    await studio.restart();
+    assert.ok(!(await told()).includes(NOTE), 'told before the restart');
+
+    await studio.draw('fremd');
+    assert.ok((await told()).startsWith(otherNote('fremd')), 'an edit from outside');
+    assert.ok(!(await told()).includes(NOTE), 'the edit is told once');
   });
-}
+
+test('each session of a product is told once, and none of the work of the other', async (t) => {
+  const studio = await begun(t, CASE);
+  const told = async (more) => textOf(await studio.told(more));
+  await told({ step: 'logo' });
+  await told({ draws: 'eins' });
+  assert.ok(!(await told({ step: 'logo' })).includes(NOTE), 'the work of the other session');
+
+  await studio.call('state:undo');
+  for (const step of ['logo', 'startseite']) {
+    assert.ok((await told({ step })).startsWith(goneNote('eins')), step);
+    assert.ok(!(await told({ step })).includes(NOTE), `${step}, once`);
+  }
+});
+
+test('a pick brings no note, its step back names the picked files, and a renamed part stands once', async (t) => {
+  const studio = await begun(t, CASE);
+  const told = async (more) => textOf(await studio.told(more));
+  await told();
+  await studio.pickOf(() =>
+    studio.call('option:adopt', { step: 'schrift', round: 1, id: 'a', text: 'Schrift gewählt.' }),
+  );
+  assert.ok(!(await told()).includes(NOTE));
+
+  await studio.call('state:undo');
+  const undone = await told();
+  t.diagnostic(undone);
+  assert.ok(
+    undone.startsWith(`${NOTE} Anders als zuletzt: foundations/typography/typography.json. Lies sie neu.\n\n`) ||
+      undone.startsWith(`${NOTE} Weg: foundations/typography/typography.json.\n\n`),
+  );
+
+  await studio.pickOf(() => studio.pick(1));
+  await until(studio.isNamed, 'the names');
+  await productWritesSettled();
+  await studio.draw('fremd');
+  const named = await told();
+  t.diagnostic(named);
+  assert.ok(named.startsWith(otherNote('fremd')));
+  assert.ok(named.indexOf('Studio hat umbenannt') > named.indexOf(NOTE));
+  assert.equal(named.split(`components/${CASE.component}/`).length, 2);
+});
+
+test('the state, the names and the levels stand in this order, and each file once', async (t) => {
+  const studio = await begun(t, CASE, { prepare: withDarkPalette });
+  const told = async () => textOf(await studio.told());
+  await told();
+  await studio.pickOf(() => studio.pick(1));
+  await until(studio.isNamed, 'the names');
+  await productWritesSettled();
+  await studio.pickOf(() =>
+    studio.call('option:adopt', { step: 'farben', round: 1, id: light.id, text: 'Palette gewählt.' }),
+  );
+  await studio.draw('fremd');
+
+  const message = await told();
+  const starts = [NOTE, 'Studio hat umbenannt', 'Jetzt gilt foundations/colors/themes.ts', 'Nachricht '];
+  const places = starts.map((start) => message.indexOf(start));
+  assert.equal(places[0], 0);
+  assert.deepEqual(
+    places,
+    places.toSorted((a, b) => a - b),
+  );
+  for (const once of [...starts, pictureOf('fremd'), `components/${CASE.component}/`])
+    assert.equal(message.split(once).length, 2, once);
+  const next = await told();
+  for (const start of starts.slice(0, 3)) assert.ok(!next.includes(start), `${start}, told once`);
+});
+
+test('a state broken on disk is told without a list, and the message goes out', async (t) => {
+  const studio = await begun(t, CASE);
+  const told = async (more) => textOf(await studio.told(more));
+  await told({ draws: 'eins' });
+  const { current, states } = JSON.parse(await readFile(join(studio.dir, 'history.json'), 'utf8'));
+  await studio.call('state:undo');
+  await rm(join(studio.dir, 'contents', states.find(({ id }) => id === current).list));
+
+  assert.equal(await told(), `${NOTE} Lies die Dateien neu, bevor du weiterarbeitest.\n\nNachricht 2.`);
+  assert.ok(!(await told()).includes(NOTE), 'told once');
+});

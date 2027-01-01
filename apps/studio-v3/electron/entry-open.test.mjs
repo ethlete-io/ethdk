@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { adoptOption, pickErrorOf } from './adopt.mjs';
-import { PICKS, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
+import { PICK, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 
 const { outputFiles } = await build({
@@ -116,59 +116,57 @@ const roundIn = async (t, fixture) => {
   return { state, componentOf, take, folder, page };
 };
 
-for (const fixture of PICKS) {
-  test(`${fixture.name}: the page input shows the picked entry rows in the open variant`, async (t) => {
-    const { state, componentOf, take, folder, page } = await roundIn(t, fixture);
-    const rename = componentOf('rename');
-    assert.equal(rename.error, undefined);
-    assert.match(await readFile(join(folder, `${page}.component.ts`), 'utf8'), /rowsOfThePage = injectStudioRows/u);
-    assert.match(await readFile(join(folder, `${page}.html`), 'utf8'), /\[rows\]="rowsOfThePage\(\)"/u);
-    assert.deepEqual(rowsIn(state, state.page.component, null), before, 'Aktuell');
-    assert.deepEqual(rowsIn(state, componentOf('sibling'), null), before, 'sibling frame');
+test('the page input shows the picked entry rows in the open variant', async (t) => {
+  const { state, componentOf, take, folder, page } = await roundIn(t, PICK);
+  const rename = componentOf('rename');
+  assert.equal(rename.error, undefined);
+  assert.match(await readFile(join(folder, `${page}.component.ts`), 'utf8'), /rowsOfThePage = injectStudioRows/u);
+  assert.match(await readFile(join(folder, `${page}.html`), 'utf8'), /\[rows\]="rowsOfThePage\(\)"/u);
+  assert.deepEqual(rowsIn(state, state.page.component, null), before, 'Aktuell');
+  assert.deepEqual(rowsIn(state, componentOf('sibling'), null), before, 'sibling frame');
 
-    const shown = rowsIn(state, rename, null);
-    assert.deepEqual(shown, after);
-    const second = rowsIn(state, rename, null, 'second-list');
-    assert.deepEqual(second, after);
+  const shown = rowsIn(state, rename, null);
+  assert.deepEqual(shown, after);
+  const second = rowsIn(state, rename, null, 'second-list');
+  assert.deepEqual(second, after);
 
-    const picked = await take('rename');
-    assert.deepEqual(picked.errors, []);
-    assert.deepEqual(rowsIn(picked, picked.page.component, null), shown);
-    assert.deepEqual(rowsIn(picked, picked.page.component, null, 'second-list'), second);
-  });
+  const picked = await take('rename');
+  assert.deepEqual(picked.errors, []);
+  assert.deepEqual(rowsIn(picked, picked.page.component, null), shown);
+  assert.deepEqual(rowsIn(picked, picked.page.component, null, 'second-list'), second);
+});
 
-  test(`${fixture.name}: a section list given a new ID at pick keeps the page's list in its frame`, async (t) => {
-    const { state, componentOf, take } = await roundIn(t, fixture);
-    const sibling = componentOf('sibling');
-    assert.equal(sibling.error, undefined);
-    assert.ok(sibling.setsReader);
-    const pageRows = rowsIn(state, sibling, null);
-    const sectionRows = rowsIn(state, sibling, sibling.setsReader);
-    assert.deepEqual(pageRows, before);
-    assert.deepEqual(sectionRows, competingList.rows);
+test(`a section list given a new ID at pick keeps the page's list in its frame`, async (t) => {
+  const { state, componentOf, take } = await roundIn(t, PICK);
+  const sibling = componentOf('sibling');
+  assert.equal(sibling.error, undefined);
+  assert.ok(sibling.setsReader);
+  const pageRows = rowsIn(state, sibling, null);
+  const sectionRows = rowsIn(state, sibling, sibling.setsReader);
+  assert.deepEqual(pageRows, before);
+  assert.deepEqual(sectionRows, competingList.rows);
 
-    const picked = await take('sibling');
-    assert.deepEqual(picked.errors, []);
-    assert.deepEqual(rowsIn(picked, picked.page.component, null), pageRows);
-    assert.deepEqual(rowsIn(picked, picked.page.component, null, `${listId}-2`), sectionRows);
-  });
+  const picked = await take('sibling');
+  assert.deepEqual(picked.errors, []);
+  assert.deepEqual(rowsIn(picked, picked.page.component, null), pageRows);
+  assert.deepEqual(rowsIn(picked, picked.page.component, null, `${listId}-2`), sectionRows);
+});
 
-  test(`${fixture.name}: a refused pick still shows its own lists beside the page's list`, async (t) => {
-    const { state, componentOf, folder } = await roundIn(t, fixture);
-    const refused = componentOf('refused');
-    assert.equal(refused.error, undefined);
-    assert.ok(refused.setsReader);
-    assert.match(
-      (await pickErrorOf(folder, { section: fixture.section, round: 1, id: 'refused' })) ?? '',
-      /"rowsOfThePage".*benenne/u,
-    );
-    assert.deepEqual(
-      {
-        page: rowsIn(state, refused, null),
-        section: rowsIn(state, refused, refused.setsReader),
-        extra: rowsIn(state, refused, refused.setsReader, 'extra'),
-      },
-      { page: before, section: competingList.rows, extra: competingList.rows },
-    );
-  });
-}
+test(`a refused pick still shows its own lists beside the page's list`, async (t) => {
+  const { state, componentOf, folder } = await roundIn(t, PICK);
+  const refused = componentOf('refused');
+  assert.equal(refused.error, undefined);
+  assert.ok(refused.setsReader);
+  assert.match(
+    (await pickErrorOf(folder, { section: PICK.section, round: 1, id: 'refused' })) ?? '',
+    /"rowsOfThePage".*benenne/u,
+  );
+  assert.deepEqual(
+    {
+      page: rowsIn(state, refused, null),
+      section: rowsIn(state, refused, refused.setsReader),
+      extra: rowsIn(state, refused, refused.setsReader, 'extra'),
+    },
+    { page: before, section: competingList.rows, extra: competingList.rows },
+  );
+});

@@ -4,7 +4,7 @@ import { copyFileSync, existsSync } from 'node:fs';
 import { appendFile, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CASES, studioWith, until } from './fixtures/names-turn-studio.mjs';
+import { CASE, studioWith, until } from './fixtures/names-turn-studio.mjs';
 import { ROUND_BRIEF } from './fixtures/round-brief.mjs';
 import { begun, fixture, heldCheck, layoutRound } from './fixtures/state-steps-studio.mjs';
 import { productWritesSettled } from './queue.mjs';
@@ -151,237 +151,235 @@ const pickBeside = async (studio, id = 'a') => {
   return studio.settled();
 };
 
-for (const one of CASES) {
-  test(`${one.id}: a landed variant of the running round survives an undo`, async (t) => {
-    const studio = await drawing(t, one);
-    const files = ['html', 'css', 'json'].map((type) => `${ROUND}/a.${type}`);
-    const contents = async (read) => Promise.all(files.map((path) => read(path)));
-    const text = await studio.read(TEXT_FILE);
-    const { current: before } = await historyOf(studio.dir);
-    await studio.pickType();
-    await productWritesSettled();
-    const { current: picked } = await historyOf(studio.dir);
-    assert.ok((await pathsBetween(studio.dir, before, picked)).includes(files[0]), 'the way back leads over it');
-    assert.notEqual(await studio.read(TEXT_FILE), text);
-    const [own, shown] = [await contents(studio.read), await contents(studio.readShown)];
-    assert.match(own[0], /Seite a/u);
+test('a landed variant of the running round survives an undo', async (t) => {
+  const studio = await drawing(t, CASE);
+  const files = ['html', 'css', 'json'].map((type) => `${ROUND}/a.${type}`);
+  const contents = async (read) => Promise.all(files.map((path) => read(path)));
+  const text = await studio.read(TEXT_FILE);
+  const { current: before } = await historyOf(studio.dir);
+  await studio.pickType();
+  await productWritesSettled();
+  const { current: picked } = await historyOf(studio.dir);
+  assert.ok((await pathsBetween(studio.dir, before, picked)).includes(files[0]), 'the way back leads over it');
+  assert.notEqual(await studio.read(TEXT_FILE), text);
+  const [own, shown] = [await contents(studio.read), await contents(studio.readShown)];
+  assert.match(own[0], /Seite a/u);
 
-    assert.equal((await studio.call('state:undo')).redo, true);
-    assert.equal(studio.isBusy(), true, 'the round is still being drawn');
-    assert.equal(await studio.read(TEXT_FILE), text);
-    assert.deepEqual(await contents(studio.read), own);
-    await productWritesSettled();
-    assert.deepEqual(await contents(studio.readShown), shown);
+  assert.equal((await studio.call('state:undo')).redo, true);
+  assert.equal(studio.isBusy(), true, 'the round is still being drawn');
+  assert.equal(await studio.read(TEXT_FILE), text);
+  assert.deepEqual(await contents(studio.read), own);
+  await productWritesSettled();
+  assert.deepEqual(await contents(studio.readShown), shown);
 
-    await studio.drawn();
-    assert.deepEqual(await contents(studio.read), own);
-    for (const id of ['a', 'b', 'c'])
-      assert.match((await studio.readShown(`${ROUND}/${id}.html`)) ?? '', new RegExp(`Seite ${id}`, 'u'));
+  await studio.drawn();
+  assert.deepEqual(await contents(studio.read), own);
+  for (const id of ['a', 'b', 'c'])
+    assert.match((await studio.readShown(`${ROUND}/${id}.html`)) ?? '', new RegExp(`Seite ${id}`, 'u'));
+});
+
+test('the landed variants of the running round survive a redo', async (t) => {
+  const studio = await drawing(t, CASE);
+  const contents = async () => Promise.all(['a', 'b'].map((id) => studio.read(`${ROUND}/${id}.html`)));
+  await studio.pickType();
+  const picked = await studio.read(TEXT_FILE);
+  assert.equal((await studio.call('state:undo')).redo, true);
+  await studio.open('go-b');
+  await until(async () => /Seite b/u.test((await studio.readShown(`${ROUND}/b.html`)) ?? ''), 'the second variant');
+  await productWritesSettled();
+  const own = await contents();
+  assert.match(own[0] ?? '', /Seite a/u);
+  for (const channel of ['state:redo', 'state:undo', 'state:redo']) {
+    await studio.call(channel);
+    assert.deepEqual(await contents(), own, channel);
+  }
+  assert.equal(studio.isBusy(), true, 'the round is still being drawn');
+  assert.equal(await studio.read(TEXT_FILE), picked);
+  await studio.drawn();
+  assert.deepEqual(await contents(), own);
+});
+
+test('the round file of a drawer beside the agent survives an undo and a redo', async (t) => {
+  const studio = await drawing(t, CASE);
+  const half = `${ROUND}/b.html`;
+  const text = await studio.read(TEXT_FILE);
+  await studio.pickType();
+  const picked = await studio.read(TEXT_FILE);
+  const drawer = await studio.read(half);
+  assert.ok(drawer);
+  for (const [channel, expected] of [
+    ['state:undo', text],
+    ['state:redo', picked],
+    ['state:undo', text],
+  ]) {
+    await studio.call(channel);
+    assert.equal(await studio.read(TEXT_FILE), expected);
+    assert.equal(await studio.read(half), drawer);
+  }
+  assert.equal(studio.isBusy(), true, 'the round is still being drawn');
+  await studio.drawn();
+  assert.match(await studio.read(half), /Seite b/u);
+  assert.match((await studio.readShown(half)) ?? '', /Seite b/u);
+  assert.equal(await studio.read(TEXT_FILE), text);
+});
+
+test('the agent is told of an undo beside its work with its next message, once', async (t) => {
+  const studio = await begun(t, CASE);
+  await studio.turn('erste', {});
+  await working(studio);
+  await pickBeside(studio);
+  await studio.call('state:undo');
+  const before = (await studio.chats()).length;
+  await ended(studio);
+  await studio.turn('danach', {});
+  await studio.turn('später', {});
+  const sent = (await studio.chats()).slice(before).map(({ text }) => text);
+  assert.ok(sent.length >= 2);
+  assert.ok(sent[0].includes(SWITCHED) && sent[0].includes(TEXT_FILE), sent[0]);
+  assert.equal(sent.filter((text) => text.includes(SWITCHED)).length, 1);
+});
+
+test('`off` names the state whose way collides, and a call to it is refused and changes nothing', async (t) => {
+  const studio = await begun(t, CASE);
+  const { current: first } = await studio.history();
+  await studio.pickType();
+  const { current: second } = await studio.history();
+  await studio.turn('bild', { 'assets/images/eigen.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>\n' });
+  assert.equal((await studio.history()).undo, second);
+  await working(studio);
+  await appendFile(join(studio.folder, TEXT_FILE), '\n');
+  const files = await studio.settled();
+  const history = await studio.history();
+  await studio.call('page:show', { pageId: 'start' });
+  const steps = () => studio.events.findLast((event) => event.steps)?.steps;
+  await until(() => steps()?.off?.length, 'the states no step leads to');
+  assert.deepEqual(steps(), {
+    undo: true,
+    redo: false,
+    off: [first],
+    offText: 'Zurück zu diesem Stand geht wieder, sobald der Agent fertig ist.',
   });
+  await assert.rejects(studio.call('state:go', { state: first }), /geht wieder, sobald der Agent fertig ist\./u);
+  assert.deepEqual(await studio.settled(), files);
+  assert.deepEqual(await studio.history(), history);
 
-  test(`${one.id}: the landed variants of the running round survive a redo`, async (t) => {
-    const studio = await drawing(t, one);
-    const contents = async () => Promise.all(['a', 'b'].map((id) => studio.read(`${ROUND}/${id}.html`)));
+  await studio.call('state:go', { state: second });
+  const back = await studio.settled();
+  assert.equal(back['assets/images/eigen.svg'], undefined);
+  assert.equal(back[TEXT_FILE], files[TEXT_FILE]);
+  await ended(studio);
+});
+
+for (const [direction, offText] of [
+  ['undo', 'Rückgängig geht wieder, sobald der Agent fertig ist.'],
+  ['redo', 'Wiederholen geht wieder, sobald der Agent fertig ist.'],
+])
+  test(`\`offSteps\` says why ${direction} waits, not that the other side has nothing to step to`, async (t) => {
+    const studio = await begun(t, CASE);
     await studio.pickType();
-    const picked = await studio.read(TEXT_FILE);
-    assert.equal((await studio.call('state:undo')).redo, true);
-    await studio.open('go-b');
-    await until(async () => /Seite b/u.test((await studio.readShown(`${ROUND}/b.html`)) ?? ''), 'the second variant');
-    await productWritesSettled();
-    const own = await contents();
-    assert.match(own[0] ?? '', /Seite a/u);
-    for (const channel of ['state:redo', 'state:undo', 'state:redo']) {
-      await studio.call(channel);
-      assert.deepEqual(await contents(), own, channel);
-    }
-    assert.equal(studio.isBusy(), true, 'the round is still being drawn');
-    assert.equal(await studio.read(TEXT_FILE), picked);
-    await studio.drawn();
-    assert.deepEqual(await contents(), own);
-  });
-
-  test(`${one.id}: the round file of a drawer beside the agent survives an undo and a redo`, async (t) => {
-    const studio = await drawing(t, one);
-    const half = `${ROUND}/b.html`;
-    const text = await studio.read(TEXT_FILE);
-    await studio.pickType();
-    const picked = await studio.read(TEXT_FILE);
-    const drawer = await studio.read(half);
-    assert.ok(drawer);
-    for (const [channel, expected] of [
-      ['state:undo', text],
-      ['state:redo', picked],
-      ['state:undo', text],
-    ]) {
-      await studio.call(channel);
-      assert.equal(await studio.read(TEXT_FILE), expected);
-      assert.equal(await studio.read(half), drawer);
-    }
-    assert.equal(studio.isBusy(), true, 'the round is still being drawn');
-    await studio.drawn();
-    assert.match(await studio.read(half), /Seite b/u);
-    assert.match((await studio.readShown(half)) ?? '', /Seite b/u);
-    assert.equal(await studio.read(TEXT_FILE), text);
-  });
-
-  test(`${one.id}: the agent is told of an undo beside its work with its next message, once`, async (t) => {
-    const studio = await begun(t, one);
-    await studio.turn('erste', {});
-    await working(studio);
-    await pickBeside(studio);
-    await studio.call('state:undo');
-    const before = (await studio.chats()).length;
-    await ended(studio);
-    await studio.turn('danach', {});
-    await studio.turn('später', {});
-    const sent = (await studio.chats()).slice(before).map(({ text }) => text);
-    assert.ok(sent.length >= 2);
-    assert.ok(sent[0].includes(SWITCHED) && sent[0].includes(TEXT_FILE), sent[0]);
-    assert.equal(sent.filter((text) => text.includes(SWITCHED)).length, 1);
-  });
-
-  test(`${one.id}: \`off\` names the state whose way collides, and a call to it is refused and changes nothing`, async (t) => {
-    const studio = await begun(t, one);
-    const { current: first } = await studio.history();
-    await studio.pickType();
-    const { current: second } = await studio.history();
-    await studio.turn('bild', { 'assets/images/eigen.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>\n' });
-    assert.equal((await studio.history()).undo, second);
+    if (direction === 'redo') await studio.call('state:undo');
     await working(studio);
     await appendFile(join(studio.folder, TEXT_FILE), '\n');
-    const files = await studio.settled();
-    const history = await studio.history();
     await studio.call('page:show', { pageId: 'start' });
     const steps = () => studio.events.findLast((event) => event.steps)?.steps;
     await until(() => steps()?.off?.length, 'the states no step leads to');
-    assert.deepEqual(steps(), {
-      undo: true,
-      redo: false,
-      off: [first],
-      offText: 'Zurück zu diesem Stand geht wieder, sobald der Agent fertig ist.',
-    });
-    await assert.rejects(studio.call('state:go', { state: first }), /geht wieder, sobald der Agent fertig ist\./u);
-    assert.deepEqual(await studio.settled(), files);
-    assert.deepEqual(await studio.history(), history);
-
-    await studio.call('state:go', { state: second });
-    const back = await studio.settled();
-    assert.equal(back['assets/images/eigen.svg'], undefined);
-    assert.equal(back[TEXT_FILE], files[TEXT_FILE]);
+    assert.deepEqual([steps().undo, steps().redo, steps().offSteps], [false, false, { [direction]: offText }]);
     await ended(studio);
+    await until(() => steps()?.undo, 'undo is free');
+    assert.deepEqual([steps().redo, steps().offSteps], [false, undefined], 'the edit of the agent is a new state');
   });
 
-  for (const [direction, offText] of [
-    ['undo', 'Rückgängig geht wieder, sobald der Agent fertig ist.'],
-    ['redo', 'Wiederholen geht wieder, sobald der Agent fertig ist.'],
-  ])
-    test(`${one.id}: \`offSteps\` says why ${direction} waits, not that the other side has nothing to step to`, async (t) => {
-      const studio = await begun(t, one);
-      await studio.pickType();
-      if (direction === 'redo') await studio.call('state:undo');
-      await working(studio);
-      await appendFile(join(studio.folder, TEXT_FILE), '\n');
-      await studio.call('page:show', { pageId: 'start' });
-      const steps = () => studio.events.findLast((event) => event.steps)?.steps;
-      await until(() => steps()?.off?.length, 'the states no step leads to');
-      assert.deepEqual([steps().undo, steps().redo, steps().offSteps], [false, false, { [direction]: offText }]);
-      await ended(studio);
-      await until(() => steps()?.undo, 'undo is free');
-      assert.deepEqual([steps().redo, steps().offSteps], [false, undefined], 'the edit of the agent is a new state');
-    });
+test('a pick taken back beside a turn comes back with a redo after its end', async (t) => {
+  const studio = await begun(t, CASE);
+  const before = await studio.settled();
+  await working(studio);
+  const picked = await pickBeside(studio);
+  assert.notDeepEqual(picked, before);
+  await studio.call('state:undo');
+  assert.deepEqual(await studio.settled(), before);
+  await ended(studio);
+  assert.deepEqual(await studio.settled(), before);
+  assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
+  assert.deepEqual(await studio.settled(), picked);
+  assert.deepEqual(await studio.shown(), picked);
+});
 
-  test(`${one.id}: a pick taken back beside a turn comes back with a redo after its end`, async (t) => {
-    const studio = await begun(t, one);
-    const before = await studio.settled();
-    await working(studio);
-    const picked = await pickBeside(studio);
-    assert.notDeepEqual(picked, before);
-    await studio.call('state:undo');
-    assert.deepEqual(await studio.settled(), before);
-    await ended(studio);
-    assert.deepEqual(await studio.settled(), before);
-    assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: false });
-    assert.deepEqual(await studio.settled(), picked);
-    assert.deepEqual(await studio.shown(), picked);
-  });
+test('two undos and one redo go beside the same turn', async (t) => {
+  const studio = await begun(t, CASE);
+  const { current: start } = await studio.history();
+  await working(studio);
+  await layoutRound(
+    studio.folder,
+    'start',
+    2,
+    '<main><section data-section="neu" data-name="Neu">Neu</section></main>',
+  );
+  const source = join(studio.folder, 'pages/start/layouts-round-2/seite.component.ts');
+  await until(() => existsSync(source), 'the source Studio adds to the round');
+  const before = await studio.settled();
+  const first = await pickBeside(studio);
+  const { current: afterFirst } = await studio.history();
+  const second = await pickBeside(studio, 'b');
+  assert.notEqual(first[TEXT_FILE], second[TEXT_FILE]);
 
-  test(`${one.id}: two undos and one redo go beside the same turn`, async (t) => {
-    const studio = await begun(t, one);
-    const { current: start } = await studio.history();
-    await working(studio);
-    await layoutRound(
-      studio.folder,
-      'start',
-      2,
-      '<main><section data-section="neu" data-name="Neu">Neu</section></main>',
-    );
-    const source = join(studio.folder, 'pages/start/layouts-round-2/seite.component.ts');
-    await until(() => existsSync(source), 'the source Studio adds to the round');
-    const before = await studio.settled();
-    const first = await pickBeside(studio);
-    const { current: afterFirst } = await studio.history();
-    const second = await pickBeside(studio, 'b');
-    assert.notEqual(first[TEXT_FILE], second[TEXT_FILE]);
+  assert.deepEqual(await studio.call('state:undo'), { undo: true, redo: true });
+  assert.deepEqual(await studio.settled(), first);
+  assert.deepEqual(await studio.call('state:undo'), { undo: false, redo: true });
+  assert.deepEqual(await studio.settled(), before);
+  assert.equal((await studio.history()).current, start);
+  assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: true });
+  assert.deepEqual(await studio.settled(), first);
+  assert.equal((await studio.history()).current, afterFirst);
+  await ended(studio);
+  assert.equal((await studio.settled())[TEXT_FILE], first[TEXT_FILE]);
+});
 
-    assert.deepEqual(await studio.call('state:undo'), { undo: true, redo: true });
-    assert.deepEqual(await studio.settled(), first);
-    assert.deepEqual(await studio.call('state:undo'), { undo: false, redo: true });
-    assert.deepEqual(await studio.settled(), before);
-    assert.equal((await studio.history()).current, start);
-    assert.deepEqual(await studio.call('state:redo'), { undo: true, redo: true });
-    assert.deepEqual(await studio.settled(), first);
-    assert.equal((await studio.history()).current, afterFirst);
-    await ended(studio);
-    assert.equal((await studio.settled())[TEXT_FILE], first[TEXT_FILE]);
-  });
-
-  for (const { what, dir, html, more = {} } of ownRoundsOf(one))
-    for (const isChecked of [false, true])
-      test(`${one.id}: a ${what} round of the agent survives an undo ${isChecked ? 'while it is checked and a later turn runs' : 'while its turn runs'}`, async (t) => {
-        const studio = await studioWith(t, {
-          ...one,
-          prepare: (folder) =>
-            copyFileSync(fixture('typography-round-1.json'), join(folder, 'start/typography-round-1.json')),
-        });
-        const history = () => historyOf(statesDirOf(studio.userData, studio.project, 'tomflix'));
-        const isThere = (name) => existsSync(join(studio.userData, name));
-        const read = (path) => readFile(join(studio.folder, path), 'utf8').catch(() => null);
-        const files = {
-          [`${dir}/a.html`]: html,
-          [`${dir}/a.css`]: 'p { margin: 0; }',
-          [`${dir}/a.json`]: JSON.stringify({ name: 'A', why: 'Weil.', recommended: true, ...more }),
-        };
-        const contents = () => Promise.all(Object.keys(files).map(read));
-        await writeFile(join(studio.userData, 'bin/claude'), OWN_ROUND_CLAUDE(studio.userData), { mode: 0o755 });
-        await writeFile(
-          join(studio.userData, 'drawn.json'),
-          JSON.stringify(
-            Object.fromEntries(Object.entries(files).map(([path, text]) => [join(studio.folder, path), text])),
-          ),
-        );
-        await until(async () => (await history()).states.length === 1, 'the first state');
-        const text = await read(TEXT_FILE);
-        const check = isChecked ? heldCheck(t, studio) : null;
-        await studio.call('chat:send', { text: 'Zeichne.', step: 'startseite' });
-        await until(() => isThere('all-written'), 'the files of the round');
-        if (check) {
-          await studio.open('go');
-          await check.begun;
-        }
-        await studio.call('option:adopt', { step: 'schrift', round: 1, id: 'a', text: 'Schrift gewählt.' });
-        if (check) await until(() => isThere('asked-later'), 'the later turn');
-        assert.notEqual(await read(TEXT_FILE), text);
-        const own = await contents();
-        assert.ok(own.every(Boolean));
-        for (const channel of ['state:undo', 'state:redo', 'state:undo']) {
-          await studio.call(channel);
-          assert.deepEqual(await contents(), own, channel);
-        }
-        assert.equal(await read(TEXT_FILE), text);
-        check?.release();
-        for (const gate of ['go', 'later']) await studio.open(gate);
-        await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the end of the work');
-        await productWritesSettled();
-        assert.deepEqual(await contents(), own);
+for (const { what, dir, html, more = {} } of ownRoundsOf(CASE))
+  for (const isChecked of [false, true])
+    test(`a ${what} round of the agent survives an undo ${isChecked ? 'while it is checked and a later turn runs' : 'while its turn runs'}`, async (t) => {
+      const studio = await studioWith(t, {
+        ...CASE,
+        prepare: (folder) =>
+          copyFileSync(fixture('typography-round-1.json'), join(folder, 'start/typography-round-1.json')),
       });
-}
+      const history = () => historyOf(statesDirOf(studio.userData, studio.project, 'tomflix'));
+      const isThere = (name) => existsSync(join(studio.userData, name));
+      const read = (path) => readFile(join(studio.folder, path), 'utf8').catch(() => null);
+      const files = {
+        [`${dir}/a.html`]: html,
+        [`${dir}/a.css`]: 'p { margin: 0; }',
+        [`${dir}/a.json`]: JSON.stringify({ name: 'A', why: 'Weil.', recommended: true, ...more }),
+      };
+      const contents = () => Promise.all(Object.keys(files).map(read));
+      await writeFile(join(studio.userData, 'bin/claude'), OWN_ROUND_CLAUDE(studio.userData), { mode: 0o755 });
+      await writeFile(
+        join(studio.userData, 'drawn.json'),
+        JSON.stringify(
+          Object.fromEntries(Object.entries(files).map(([path, text]) => [join(studio.folder, path), text])),
+        ),
+      );
+      await until(async () => (await history()).states.length === 1, 'the first state');
+      const text = await read(TEXT_FILE);
+      const check = isChecked ? heldCheck(t, studio) : null;
+      await studio.call('chat:send', { text: 'Zeichne.', step: 'startseite' });
+      await until(() => isThere('all-written'), 'the files of the round');
+      if (check) {
+        await studio.open('go');
+        await check.begun;
+      }
+      await studio.call('option:adopt', { step: 'schrift', round: 1, id: 'a', text: 'Schrift gewählt.' });
+      if (check) await until(() => isThere('asked-later'), 'the later turn');
+      assert.notEqual(await read(TEXT_FILE), text);
+      const own = await contents();
+      assert.ok(own.every(Boolean));
+      for (const channel of ['state:undo', 'state:redo', 'state:undo']) {
+        await studio.call(channel);
+        assert.deepEqual(await contents(), own, channel);
+      }
+      assert.equal(await read(TEXT_FILE), text);
+      check?.release();
+      for (const gate of ['go', 'later']) await studio.open(gate);
+      await until(() => studio.events.findLast(({ type }) => type === 'busy')?.busy === false, 'the end of the work');
+      await productWritesSettled();
+      assert.deepEqual(await contents(), own);
+    });

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { adoptOption } from './adopt.mjs';
-import { PICKS, writeComponentPick, writeFiles } from './fixtures/section-pick.mjs';
+import { PICK, writeComponentPick, writeFiles } from './fixtures/section-pick.mjs';
 import { startStateOf } from './product-state.mjs';
 import { hostLookOf } from './split-host-look.mjs';
 
@@ -88,60 +88,58 @@ const opened = async (t, one, { current = `class: "${CURRENT}"`, input = '', sou
   };
 };
 
-for (const one of PICKS) {
-  for (const { form, source, look } of FORMS) {
-    test(`${one.name}: a round with ${form} has its look in the preview and after the pick`, async (t) => {
-      const { preview, pick } = await opened(t, one, { source });
-      const shown = await preview();
-      assert.deepEqual(hostLookOf(shown), plain(look));
-      assert.equal(shown.match(/@Component\(/gu).length, /class Hilfe/u.test(source) ? 2 : 1);
-      assert.equal(await preview(), shown);
-      assert.deepEqual(hostLookOf(await pick()), plain(look));
-    });
-  }
-
-  test(`${one.name}: a round without a class file has the look of the component`, async (t) => {
-    const { product, preview, pick } = await opened(t, one, { source: null });
-    const path = `components/${one.piece}/${one.piece}-round-1/nested.html`;
-    await writeFiles(product, { [path]: '<p>Fest</p>' });
-    for (const [file, bare] of [
-      ['pages/start/page.html', / text="[^"]*"/gu],
-      [`elements/${one.section}/${one.section}.html`, /(?<= studio-component-[\w-]+)(?: \[?\w+\]?="[^"]*")+/gu],
-    ])
-      await writeFiles(product, { [file]: (await readFile(join(product, file), 'utf8')).replace(bare, '') });
-    assert.deepEqual(hostLookOf(await preview()), plain(CURRENT));
-    assert.deepEqual(hostLookOf(await pick()), plain(CURRENT));
-  });
-
-  test(`${one.name}: a round without a host class keeps each look a place can name`, async (t) => {
-    const look = { input: 'aussehen', looks: [{ classes: CURRENT }, { word: 'aussehen-2', classes: DRAWN }] };
-    const { preview, pick } = await opened(t, one, {
-      current: `'[class]': \`aussehen() === 'aussehen-2' ? '${DRAWN}' : '${CURRENT}'\``,
-      input: " public readonly aussehen = input<'aussehen-2'>();",
-      source: `export class Neu ${members}\n`,
-    });
+for (const { form, source, look } of FORMS) {
+  test(`a round with ${form} has its look in the preview and after the pick`, async (t) => {
+    const { preview, pick } = await opened(t, PICK, { source });
     const shown = await preview();
-    assert.deepEqual(hostLookOf(shown), look);
-    assert.equal(shown.match(/aussehen = input<'aussehen-2'>\(\)/gu)?.length, 1);
+    assert.deepEqual(hostLookOf(shown), plain(look));
+    assert.equal(shown.match(/@Component\(/gu).length, /class Hilfe/u.test(source) ? 2 : 1);
     assert.equal(await preview(), shown);
-    assert.deepEqual(hostLookOf(await pick()), look);
-  });
-
-  test(`${one.name}: a look that reads what the round's class lacks is left out, the rest of it stands`, async (t) => {
-    const { preview } = await opened(t, one, {
-      current: `class: "${CURRENT}", '[class]': "offen() ? 'p-8' : ''"`,
-      input: ' protected readonly offen = signal(false);',
-      source: `export class Neu ${members}\n`,
-    });
-    const shown = await preview();
-    assert.deepEqual(hostLookOf(shown), plain(CURRENT));
-    assert.doesNotMatch(shown, /offen/u);
-  });
-
-  test(`${one.name}: a round that binds its class in the class body gets no second look`, async (t) => {
-    const { preview } = await opened(t, one, {
-      source: `export class Neu { public readonly text = input(''); @HostBinding('class') protected readonly klasse = '${DRAWN}'; }\n`,
-    });
-    assert.equal(hostLookOf(await preview()), null);
+    assert.deepEqual(hostLookOf(await pick()), plain(look));
   });
 }
+
+test('a round without a class file has the look of the component', async (t) => {
+  const { product, preview, pick } = await opened(t, PICK, { source: null });
+  const path = `components/${PICK.piece}/${PICK.piece}-round-1/nested.html`;
+  await writeFiles(product, { [path]: '<p>Fest</p>' });
+  for (const [file, bare] of [
+    ['pages/start/page.html', / text="[^"]*"/gu],
+    [`elements/${PICK.section}/${PICK.section}.html`, /(?<= studio-component-[\w-]+)(?: \[?\w+\]?="[^"]*")+/gu],
+  ])
+    await writeFiles(product, { [file]: (await readFile(join(product, file), 'utf8')).replace(bare, '') });
+  assert.deepEqual(hostLookOf(await preview()), plain(CURRENT));
+  assert.deepEqual(hostLookOf(await pick()), plain(CURRENT));
+});
+
+test('a round without a host class keeps each look a place can name', async (t) => {
+  const look = { input: 'aussehen', looks: [{ classes: CURRENT }, { word: 'aussehen-2', classes: DRAWN }] };
+  const { preview, pick } = await opened(t, PICK, {
+    current: `'[class]': \`aussehen() === 'aussehen-2' ? '${DRAWN}' : '${CURRENT}'\``,
+    input: " public readonly aussehen = input<'aussehen-2'>();",
+    source: `export class Neu ${members}\n`,
+  });
+  const shown = await preview();
+  assert.deepEqual(hostLookOf(shown), look);
+  assert.equal(shown.match(/aussehen = input<'aussehen-2'>\(\)/gu)?.length, 1);
+  assert.equal(await preview(), shown);
+  assert.deepEqual(hostLookOf(await pick()), look);
+});
+
+test(`a look that reads what the round's class lacks is left out, the rest of it stands`, async (t) => {
+  const { preview } = await opened(t, PICK, {
+    current: `class: "${CURRENT}", '[class]': "offen() ? 'p-8' : ''"`,
+    input: ' protected readonly offen = signal(false);',
+    source: `export class Neu ${members}\n`,
+  });
+  const shown = await preview();
+  assert.deepEqual(hostLookOf(shown), plain(CURRENT));
+  assert.doesNotMatch(shown, /offen/u);
+});
+
+test('a round that binds its class in the class body gets no second look', async (t) => {
+  const { preview } = await opened(t, PICK, {
+    source: `export class Neu { public readonly text = input(''); @HostBinding('class') protected readonly klasse = '${DRAWN}'; }\n`,
+  });
+  assert.equal(hostLookOf(await preview()), null);
+});

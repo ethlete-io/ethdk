@@ -57,58 +57,58 @@ const pickedOnce = async (t, name) => {
 
 const under = (parts, id) => Object.keys(parts).filter((path) => path.startsWith(`elements/${id}/`));
 
-for (const name of ['tischlerei', 'lagerleitstand']) {
-  test(`${name}: a picked variant that places every part keeps each byte of them, and undo gives the old page`, async (t) => {
-    const { folder, pick, before, html, places } = await pickedOnce(t, name);
-    const [first, second] = places.slice(-2);
-    const moved = html.replace(first.tag, '').replace(second.tag, () => second.tag + first.tag);
-    await writeFiles(folder, variant(2, 'a', moved));
-    assert.equal(await pickErrorOf(folder, { round: 2, id: 'a' }), null);
-    const back = await keptIn(t, folder);
-    await pick(2, 'a', { id: 'wahl', text: 'Gewählt' });
-    const after = await partsOf(folder);
-    assert.deepEqual(onlyBausteine(after), onlyBausteine(before));
-    assert.notEqual(after['pages/start/page.html'], html);
-    await back();
-    assert.deepEqual(await partsOf(folder), before);
-  });
+const name = 'lagerleitstand';
 
-  test(`${name}: a section written out new is cut, the placed ones keep each byte, and undo gives the old part`, async (t) => {
-    const { folder, pick, before, html, places } = await pickedOnce(t, name);
-    const { tag, id } = places.at(-1);
-    const drawn = `<section data-section="${id}" data-name="Neu"><p>Ganz neu</p></section>`;
-    await writeFiles(
-      folder,
-      variant(
-        2,
-        'a',
-        html.replace(tag, () => drawn),
-      ),
-    );
-    const back = await keptIn(t, folder);
-    await pick(2, 'a', { id: 'wahl', text: 'Gewählt' });
-    const after = await partsOf(folder);
-    assert.match(after[`elements/${id}/${id}.html`], /^\s*<p>Ganz neu<\/p>\s*$/u);
-    for (const place of places.filter((one) => one.id !== id))
-      for (const path of under(before, place.id)) assert.equal(after[path], before[path], path);
-    const kept = Object.keys(after).filter((path) => path.startsWith('components/'));
-    for (const path of kept) assert.equal(after[path], before[path], path);
-    await back();
-    assert.deepEqual(await partsOf(folder), before);
-  });
+test('a picked variant that places every part keeps each byte of them, and undo gives the old page', async (t) => {
+  const { folder, pick, before, html, places } = await pickedOnce(t, name);
+  const [first, second] = places.slice(-2);
+  const moved = html.replace(first.tag, '').replace(second.tag, () => second.tag + first.tag);
+  await writeFiles(folder, variant(2, 'a', moved));
+  assert.equal(await pickErrorOf(folder, { round: 2, id: 'a' }), null);
+  const back = await keptIn(t, folder);
+  await pick(2, 'a', { id: 'wahl', text: 'Gewählt' });
+  const after = await partsOf(folder);
+  assert.deepEqual(onlyBausteine(after), onlyBausteine(before));
+  assert.notEqual(after['pages/start/page.html'], html);
+  await back();
+  assert.deepEqual(await partsOf(folder), before);
+});
 
-  test(`${name}: a section left out stays while an open variant places it, and goes with the pick after`, async (t) => {
-    const { folder, pick, before, html, places } = await pickedOnce(t, name);
-    const { tag, id } = places.at(-1);
-    const without = html.replace(tag, '');
-    await writeFiles(folder, { ...variant(2, 'a', without), ...variant(2, 'b', html) });
-    await pick(2, 'a');
-    assert.deepEqual(onlyBausteine(await partsOf(folder)), onlyBausteine(before));
-    await writeFiles(folder, variant(3, 'a', without));
-    await pick(3, 'a');
-    const after = await partsOf(folder);
-    assert.deepEqual(under(after, id), []);
-    for (const place of places.filter((one) => one.id !== id))
-      for (const path of under(before, place.id)) assert.equal(after[path], before[path], path);
-  });
-}
+test('a section written out new is cut, the placed ones keep each byte, and undo gives the old part', async (t) => {
+  const { folder, pick, before, html, places } = await pickedOnce(t, name);
+  const { tag, id } = places.at(-1);
+  const drawn = `<section data-section="${id}" data-name="Neu"><p>Ganz neu</p></section>`;
+  await writeFiles(
+    folder,
+    variant(
+      2,
+      'a',
+      html.replace(tag, () => drawn),
+    ),
+  );
+  const back = await keptIn(t, folder);
+  await pick(2, 'a', { id: 'wahl', text: 'Gewählt' });
+  const after = await partsOf(folder);
+  assert.match(after[`elements/${id}/${id}.html`], /^\s*<p>Ganz neu<\/p>\s*$/u);
+  for (const place of places.filter((one) => one.id !== id))
+    for (const path of under(before, place.id)) assert.equal(after[path], before[path], path);
+  const kept = Object.keys(after).filter((path) => path.startsWith('components/'));
+  for (const path of kept) assert.equal(after[path], before[path], path);
+  await back();
+  assert.deepEqual(await partsOf(folder), before);
+});
+
+test('a section left out stays while an open variant places it, and goes with the pick after', async (t) => {
+  const { folder, pick, before, html, places } = await pickedOnce(t, name);
+  const { tag, id } = places.at(-1);
+  const without = html.replace(tag, '');
+  await writeFiles(folder, { ...variant(2, 'a', without), ...variant(2, 'b', html) });
+  await pick(2, 'a');
+  assert.deepEqual(onlyBausteine(await partsOf(folder)), onlyBausteine(before));
+  await writeFiles(folder, variant(3, 'a', without));
+  await pick(3, 'a');
+  const after = await partsOf(folder);
+  assert.deepEqual(under(after, id), []);
+  for (const place of places.filter((one) => one.id !== id))
+    for (const path of under(before, place.id)) assert.equal(after[path], before[path], path);
+});

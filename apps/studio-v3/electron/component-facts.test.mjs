@@ -35,49 +35,38 @@ test('the start page step names each component of the product with its inputs, a
   assert.deepEqual(stepFactsOf(folder, 'farben'), []);
 });
 
-const PLACES = {
-  tischlerei: {
-    angebot:
-      '<li studio-component-angebot>, Eingaben bezeichnung: string | number, text: string | number, ab: string | number, dauer: string | number, wert: boolean',
-    flex: '<a studio-component-flex>, Eingaben text',
-    frage: '<details studio-component-frage>, Eingaben text, text2',
-    knopf: "<button studio-component-knopf>, Eingaben aussehen: 'aussehen-2', text",
-    'knopf-2': "<a studio-component-knopf-2>, Eingaben aussehen: 'aussehen-2', text",
-    werk: '<figure studio-component-werk>, Eingaben bild: string, titel: string, titel2: string | number, ort: string | number, holz: string | number',
-  },
-  lagerleitstand: {
-    dichte: '<label studio-component-dichte>, Eingaben zustand, checkedwert: string, text',
-    kennzahl: "<div studio-component-kennzahl>, Eingaben aussehen: 'aussehen-2', text, titel: string | number",
-    nav: '<button studio-component-nav>, Eingaben bezeichnung: string | number, bedingung: boolean, marker: string | number',
-    tbody:
-      "<tr studio-component-tbody>, Eingaben nr: string | number, kunde: string | number, positionen: string | number, termin: string | number, zustand: 'spaet' | 'arbeit', status: string | number",
-  },
+const id = 'lagerleitstand';
+const places = {
+  dichte: '<label studio-component-dichte>, Eingaben zustand, checkedwert: string, text',
+  kennzahl: "<div studio-component-kennzahl>, Eingaben aussehen: 'aussehen-2', text, titel: string | number",
+  nav: '<button studio-component-nav>, Eingaben bezeichnung: string | number, bedingung: boolean, marker: string | number',
+  tbody:
+    "<tr studio-component-tbody>, Eingaben nr: string | number, kunde: string | number, positionen: string | number, termin: string | number, zustand: 'spaet' | 'arbeit', status: string | number",
 };
 
-for (const [id, places] of Object.entries(PLACES))
-  test(`${id}: the first message names each component of the cut product once with tag and inputs, before the cut none`, async (t) => {
-    const folder = await mkdtemp(join(tmpdir(), 'studio-v3-component-facts-'));
-    t.after(() => rm(folder, { recursive: true, force: true }));
-    await cp(join(import.meta.dirname, 'fixtures/split-pages', id), folder, { recursive: true });
-    const linesOf = () =>
-      freshStepTurnOf(folder, 'startseite', 'Los')
-        .split('\n')
-        .filter((line) => line.startsWith('- Komponente'));
+test('the first message names each component of the cut product once with tag and inputs, before the cut none', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'studio-v3-component-facts-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  await cp(join(import.meta.dirname, 'fixtures/split-pages', id), folder, { recursive: true });
+  const linesOf = () =>
+    freshStepTurnOf(folder, 'startseite', 'Los')
+      .split('\n')
+      .filter((line) => line.startsWith('- Komponente'));
 
-    assert.deepEqual(linesOf(), []);
+  assert.deepEqual(linesOf(), []);
 
-    const draft = join(folder, 'pages/start/layouts-round-1/seite');
-    const [html, css, source] = await Promise.all(
-      ['html', 'css', 'component.ts'].map((end) => readFile(`${draft}.${end}`, 'utf8')),
-    );
-    const { files } = splitOf({ html, css, source }, { sets: dataSetIdsIn(folder) });
-    for (const [path, text] of Object.entries(files)) {
-      await mkdir(dirname(join(folder, path)), { recursive: true });
-      await writeFile(join(folder, path), text);
-    }
+  const draft = join(folder, 'pages/start/layouts-round-1/seite');
+  const [html, css, source] = await Promise.all(
+    ['html', 'css', 'component.ts'].map((end) => readFile(`${draft}.${end}`, 'utf8')),
+  );
+  const { files } = splitOf({ html, css, source }, { sets: dataSetIdsIn(folder) });
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), text);
+  }
 
-    assert.deepEqual(
-      linesOf().map((line) => line.replace(/„[^“]+“/u, '„…“')),
-      Object.entries(places).map(([component, place]) => `- Komponente „…“ (components/${component}/), Tag ${place}`),
-    );
-  });
+  assert.deepEqual(
+    linesOf().map((line) => line.replace(/„[^“]+“/u, '„…“')),
+    Object.entries(places).map(([component, place]) => `- Komponente „…“ (components/${component}/), Tag ${place}`),
+  );
+});

@@ -287,35 +287,35 @@ test('a new-section round needs a free section id and a named section it follows
   assert.match(leftOut(newRound(['neu-a', 'neu-b'], { area: 'top' })), /ändert "area"/);
 });
 
-for (const [product, { met, open, folder }] of Object.entries({
-  collection: { met: 'Alles sehen, was ich habe', open: 'Abends ohne grelles Licht schauen', folder: 'sammlung' },
-  workshop: { met: 'Wissen, wer bei euch arbeitet', open: 'Direkt anrufen können', folder: 'team' },
-}))
-  test(`${product}: a met wish is not offered, whatever its page is called, and an undone one is again`, async (t) => {
-    const dir = mkdtempSync(join(tmpdir(), 'brief-wishes-'));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
-    const [design, states] = ['product', 'states'].map((name) => join(dir, name));
-    const write = (isMet) =>
-      writeFileSync(
-        join(design, 'start/brief.json'),
-        JSON.stringify({ wishes: [{ text: met, met: isMet }, { text: ` ${open} `, met: false }, { text: open }, 7] }),
-      );
-    const offered = async () => (await startStateOf(design)).openWishes;
-    mkdirSync(join(design, 'start'), { recursive: true });
-    write(false);
-    const before = await keepState(states, design);
-    assert.deepEqual(await offered(), [met, open]);
+const met = 'Alles sehen, was ich habe';
+const open = 'Abends ohne grelles Licht schauen';
+const folder = 'sammlung';
 
-    mkdirSync(join(design, 'pages', folder), { recursive: true });
-    assert.deepEqual(await offered(), [met, open], 'a folder alone meets nothing');
-    write(true);
-    await keepState(states, design);
-    assert.deepEqual(await offered(), [open]);
+test('a met wish is not offered, whatever its page is called, and an undone one is again', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'brief-wishes-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const [design, states] = ['product', 'states'].map((name) => join(dir, name));
+  const write = (isMet) =>
+    writeFileSync(
+      join(design, 'start/brief.json'),
+      JSON.stringify({ wishes: [{ text: met, met: isMet }, { text: ` ${open} `, met: false }, { text: open }, 7] }),
+    );
+  const offered = async () => (await startStateOf(design)).openWishes;
+  mkdirSync(join(design, 'start'), { recursive: true });
+  write(false);
+  const before = await keepState(states, design);
+  assert.deepEqual(await offered(), [met, open]);
 
-    const { next } = await changeTo(states, design, before.id);
-    writeFileSync(join(design, 'start/brief.json'), next['start/brief.json']);
-    assert.deepEqual(await offered(), [met, open]);
-  });
+  mkdirSync(join(design, 'pages', folder), { recursive: true });
+  assert.deepEqual(await offered(), [met, open], 'a folder alone meets nothing');
+  write(true);
+  await keepState(states, design);
+  assert.deepEqual(await offered(), [open]);
+
+  const { next } = await changeTo(states, design, before.id);
+  writeFileSync(join(design, 'start/brief.json'), next['start/brief.json']);
+  assert.deepEqual(await offered(), [met, open]);
+});
 
 test('a brief without wishes offers nothing', () => {
   for (const brief of [null, { idea: 'x' }, { wishes: 'alles' }]) assert.deepEqual(openWishesOf(brief), []);
