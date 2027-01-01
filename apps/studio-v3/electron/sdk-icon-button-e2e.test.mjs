@@ -222,3 +222,80 @@ for (const [id, { part, html }] of Object.entries(SLOTTED))
       'Start and End of Icon alignment in the view of the part',
     );
   });
+
+/** Where the icon of each `hosts` element stands beside its text, and how much of it a clipping box takes away. */
+const inTextOf = (hosts) =>
+  hosts.evaluateAll((all) =>
+    all.map((host) => {
+      const icon = host.querySelector('studio-icon');
+      const words = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+      let text;
+      while (!text && words.nextNode()) if (words.currentNode.data.trim()) text = words.currentNode;
+      const baseline = document.createElement('span');
+      baseline.style.cssText = 'display:inline-block;width:0;height:0';
+      text.after(baseline);
+      const box = icon.getBoundingClientRect();
+      const scale = box.width / icon.offsetWidth;
+      const font = getComputedStyle(text.parentElement);
+      const pen = document.createElement('canvas').getContext('2d');
+      pen.font = `${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
+      const cap = pen.measureText('H').actualBoundingBoxAscent;
+      const y = (box.top + box.height / 2 - baseline.getBoundingClientRect().bottom) / scale + cap / 2;
+      baseline.remove();
+      let cut = 0;
+      for (let at = icon.parentElement; at !== host.parentElement; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        if (style.overflowY === 'visible') continue;
+        const outer = at.getBoundingClientRect();
+        const margin = style.overflowY === 'clip' ? parseFloat(style.overflowClipMargin) || 0 : 0;
+        cut = Math.max(cut, (outer.top - box.top) / scale - margin, (box.bottom - outer.bottom) / scale - margin);
+      }
+
+      return { size: icon.offsetWidth, y: Math.round(y * 10) / 10, cut: Math.round(cut * 10) / 10 };
+    }),
+  );
+
+test('an icon stays whole and centred on the text of an SDK part', { timeout: 240_000 }, async (t) => {
+  const dir = await studioDirOf(t, 'studio-icon-text-');
+  const icon = '<studio-icon name="phone" />';
+  const section = `<section data-section="probe" data-name="Probe"><h2>Probe</h2><div class="zeile">
+<et-chip>${icon} Holztisch</et-chip>
+<et-chip>Holztisch ${icon}</et-chip>
+<et-chip removable>${icon} Holztisch</et-chip>
+<div etMenu><button et-button type="button" etMenuTrigger>Mehr</button><ng-template etMenuSurface><et-menu><a et-menu-item href="#">${icon} Anrufen</a><a et-menu-item href="#">Anrufen ${icon}</a></et-menu></ng-template></div></div></section>`;
+  const { page } = await launchCanvasApp(t, { dir, project: await projectOf(dir, 'tischlerei', section) });
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.getByText('Startseite', { exact: true }).first().click({ timeout: 90_000 });
+  const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+  for (const device of ['desktop', 'phone']) {
+    const chips = () => canvas().locator(`[data-frame-id="page:${device}"][data-ready] et-chip`);
+    await waitFor(async () => (await chips().count()) === 3, `${device} chips`, 60_000);
+  }
+  await page.waitForTimeout(1500);
+  const chips = await inTextOf(canvas().locator('[data-frame-id="page:desktop"] et-chip'));
+  const desktop = await openPrototype({ page, canvas: canvas() });
+  const trigger = await desktop.locator('button[etmenutrigger]').boundingBox();
+  await page.mouse.click(trigger.x + trigger.width / 2, trigger.y + trigger.height / 2);
+  await waitFor(async () => (await canvas().locator('et-menu a').count()) === 2, 'the menu', 10_000);
+  await page.waitForTimeout(500);
+  if (shotDir) {
+    await desktop.locator('.zeile').screenshot({ path: join(shotDir, 'text-chips.png') });
+    await canvas()
+      .locator('et-menu')
+      .screenshot({ path: join(shotDir, 'text-menu.png') });
+  }
+  const items = await inTextOf(canvas().locator('et-menu a'));
+  t.diagnostic(`chips ${JSON.stringify(chips)}`);
+  t.diagnostic(`menu ${JSON.stringify(items)}`);
+
+  for (const { size, y, cut } of [...chips, ...items]) {
+    assert.ok(size > 0, 'no icon');
+    assert.equal(cut, 0, 'the icon is cut');
+    assert.ok(Math.abs(y) <= 1, `the icon is off the text by ${y}`);
+  }
+  assert.deepEqual(
+    items.map(({ size }) => size),
+    [16, 16],
+    'the menu icon size of the SDK',
+  );
+});

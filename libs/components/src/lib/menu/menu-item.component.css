@@ -10,7 +10,8 @@
         display: none;
       }
 
-      svg {
+      svg,
+      > .et-icon {
         inline-size: var(--et-menu-item-icon-size);
         block-size: var(--et-menu-item-icon-size);
       }

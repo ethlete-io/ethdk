@@ -263,6 +263,15 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+
+        > :is(.et-icon, svg) {
+          display: inline-flex;
+          position: relative;
+          vertical-align: middle;
+          inset-block-end: calc((1cap - 1ex) / 2);
+          inline-size: var(--et-menu-item-icon-size);
+          block-size: var(--et-menu-item-icon-size);
+        }
       }
     }
   }

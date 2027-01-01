@@ -99,6 +99,18 @@
       text-box: trim-both cap alphabetic;
       white-space: nowrap;
       min-inline-size: 0;
+
+      /* the trimmed box is only as tall as a capital, so an icon would be cut */
+      &:has(> :is(.et-icon, svg)) {
+        overflow: clip visible;
+      }
+
+      > :is(.et-icon, svg) {
+        display: inline-flex;
+        position: relative;
+        vertical-align: middle;
+        inset-block-end: calc((1cap - 1ex) / 2);
+      }
     }
 
     .et-chip-remove-button {
