@@ -228,7 +228,9 @@ export const heldElsewhereOf = (part, views) => {
     if (!heldBy) return false;
     const ids = heldBy.flatMap(idsOn);
 
-    return !ids.length || ids.some((id) => id !== part.id && views.some((view) => view.id === id && view.states.has(state)));
+    return (
+      !ids.length || ids.some((id) => id !== part.id && views.some((view) => view.id === id && view.states.has(state)))
+    );
   };
 };
 
@@ -269,7 +271,8 @@ export const statesLeavingOf = (drawings, shots, isElsewhere) => {
 
     return (
       !!section.own &&
-      (isElsewhere(section.own, stateOf(section)) || (!!home && home !== section && home.own.change === section.own.change))
+      (isElsewhere(section.own, stateOf(section)) ||
+        (!!home && home !== section && home.own.change === section.own.change))
     );
   };
 

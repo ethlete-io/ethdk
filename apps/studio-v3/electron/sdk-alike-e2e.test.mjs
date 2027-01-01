@@ -16,31 +16,72 @@ const pageOf = (html) => ({
 const PRODUCTS = {
   tischlerei: {
     hasLabel: false,
+    views: ['Form field', 'Select'],
     equal: ['touched=true', 'invalid=true', 'required=true'],
     html: `<et-form-field style="width: 180px"><et-select aria-label="Holz" placeholder="Holz"><et-select-option value="Eiche">Eiche</et-select-option><et-select-option value="Buche">Buche</et-select-option></et-select></et-form-field>`,
   },
   lagerleitstand: {
     hasLabel: true,
+    views: ['Form field', 'Input'],
     equal: ['type=text'],
     html: '<et-form-field style="width: 320px"><et-label>Tor</et-label><et-input placeholder="A 12" /></et-form-field>',
   },
 };
 
-for (const [name, { html, hasLabel, equal }] of Object.entries(PRODUCTS))
+const statesShownIn = () => [
+  ...new Set(
+    [...document.querySelectorAll('[data-drawing] :is([data-use-row], td[data-use-column])')]
+      .filter((one) => {
+        const uses = [...one.querySelectorAll('[data-use]')];
+        const standing = uses.length ? uses : [...one.querySelectorAll(':scope > :not([data-use-cell-title])')];
+
+        return standing.some((use) => use.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      })
+      .map(({ dataset }) => dataset.useRow ?? dataset.useColumn),
+  ),
+];
+
+/** The ids of the rows and columns that stand in the view of the component with `title` once it is at rest. */
+const shownOf = async ({ pick, canvas, shot }, title, shotName) => {
+  await pick(title);
+  let shown = [];
+  let before;
+  await waitFor(
+    async () => {
+      before = JSON.stringify(shown);
+      shown = await canvas().evaluate(statesShownIn);
+      await canvas().waitForTimeout(1500);
+
+      return shown.includes('rest') && JSON.stringify(shown) === before;
+    },
+    `the view of ${title} at rest`,
+    60_000,
+  );
+  await shot(shotName);
+
+  return shown;
+};
+
+for (const [name, { html, views, hasLabel, equal }] of Object.entries(PRODUCTS))
   test(`${name}: Studio knows in the background which rows look like the one at rest`, async (t) => {
-    const { output } = await openProduct(t, pageOf(html));
+    const studio = await openProduct(t, pageOf(html));
+    const { output } = studio;
     const answers = () => [...output().matchAll(/sdk-alike (\{.*\})/gu)].map(([, json]) => JSON.parse(json));
     await waitFor(() => answers().length >= 2, 'the answers', 90_000);
     if (process.env['STUDIO_SHOT_DIR']) console.log(name, JSON.stringify(answers()));
     const rowsOf = (part) => Object.values(answers().find((answer) => answer.part.endsWith(part)).rows ?? {}).flat();
     const rows = answers().flatMap(({ part }) => rowsOf(part));
-    assert.ok(!rows.includes(':focus-visible'), 'the focus is seen');
     assert.ok(
       answers().every((answer) => answer.rows),
       'every component has an answer',
     );
     assert.equal(rowsOf('form-field').includes('labelMode=floating-outside'), !hasLabel);
     for (const row of equal) assert.ok(rows.includes(row), `${row} looks like the row at rest`);
+    for (const title of views)
+      assert.ok(
+        (await shownOf(studio, title, `${name}-${title}`)).includes(':focus-visible'),
+        `the focus stands in the view of ${title}`,
+      );
   });
 
 const STATES = [':hover', ':focus-visible', ':hover:active'];
@@ -97,40 +138,15 @@ const REACTING = {
   },
 };
 
-const statesShownIn = () => [
-  ...new Set(
-    [...document.querySelectorAll('[data-drawing] :is([data-use-row], td[data-use-column])')]
-      .filter((one) =>
-        [...one.querySelectorAll('[data-use]')].some((use) =>
-          use.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
-        ),
-      )
-      .map(({ dataset }) => dataset.useRow ?? dataset.useColumn),
-  ),
-];
-
 for (const [name, { gone, kept, files }] of Object.entries(REACTING))
   test(`${name}: the states of the browser stand where something reacts`, async (t) => {
-    const { output, pick, canvas, shot } = await openProduct(t, files);
+    const studio = await openProduct(t, files);
+    const { output } = studio;
     const answered = () => [...output().matchAll(/sdk-alike (\{.*\})/gu)].map(([, json]) => JSON.parse(json).part);
     const all = { ...gone, ...kept };
     await waitFor(() => Object.keys(all).every((part) => answered().includes(part)), 'the answers', 90_000);
     for (const [part, title] of Object.entries(all)) {
-      await pick(title);
-      let shown = [];
-      let before;
-      await waitFor(
-        async () => {
-          before = JSON.stringify(shown);
-          shown = await canvas().evaluate(statesShownIn);
-          await canvas().waitForTimeout(1500);
-
-          return shown.includes('rest') && JSON.stringify(shown) === before;
-        },
-        `the view of ${part} at rest`,
-        60_000,
-      );
-      await shot(`${name.split(':')[0]}-${title}`);
+      const shown = await shownOf(studio, title, `${name.split(':')[0]}-${title}`);
       const states = shown.filter((id) => STATES.includes(id));
       if (part in gone) assert.deepEqual(states, [], `${part} leaves the states to what it holds`);
       else assert.ok(states.includes(':hover'), `${part} shows its look under the pointer`);
@@ -140,16 +156,21 @@ for (const [name, { gone, kept, files }] of Object.entries(REACTING))
 const glassOf = (html) =>
   `<div style="padding: 0.3px 0; backdrop-filter: blur(12px); background: rgb(120 120 120 / 20%)">${html}</div>`;
 
-for (const [name, { html }] of Object.entries(PRODUCTS))
+for (const [name, { html, views }] of Object.entries(PRODUCTS))
   test(`${name}: a part that stands on glass gets an answer too`, async (t) => {
-    const { output } = await openProduct(t, pageOf(glassOf(html)));
+    const studio = await openProduct(t, pageOf(glassOf(html)));
+    const { output } = studio;
     const answers = () => [...output().matchAll(/sdk-alike (\{.*\})/gu)].map(([, json]) => JSON.parse(json));
     await waitFor(() => answers().length >= 2, 'the answers', 90_000);
     for (const { part, rows } of answers()) {
       assert.ok(rows, `${part} has a steady picture`);
       assert.ok(Object.values(rows).flat().length, `${part} has rows that look like the one at rest`);
-      assert.ok(!Object.values(rows).flat().includes(':focus-visible'), 'the focus is seen');
     }
+    for (const title of views)
+      assert.ok(
+        (await shownOf(studio, title, `${name}-glass-${title}`)).includes(':focus-visible'),
+        `the focus stands in the view of ${title}`,
+      );
   });
 
 const GRIDS = {
