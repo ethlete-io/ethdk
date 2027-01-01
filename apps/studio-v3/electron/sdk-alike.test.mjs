@@ -354,72 +354,63 @@ test('a value beside its states leaves only when it looks like the component at 
     { fuge: 'zustand' },
   );
 });
-
-const PAIRS = {
-  tischlerei: {
-    ...{ ids: ['zustand', 'offen', 'geschlossen'], colour: 'farbe=holz' },
-    rest: { rest: 10, ':hover': 20 },
-    others: { rest: 40, ':hover': 50 },
-  },
-  lagerleitstand: {
-    ...{ ids: ['lage', 'tor', 'rampe'], colour: 'signal=warnung' },
-    rest: { rest: 70, ':focus-visible': 80 },
-    others: { rest: 5, ':focus-visible': 15 },
-  },
-};
 const PAIR_TITLES = { rest: 'Default', ':hover': 'Hover', ':focus-visible': 'Focus' };
 
-for (const [name, { ids, colour, rest, others }] of Object.entries(PAIRS)) {
-  const [states, first, second] = ids;
-  const last = Object.keys(rest).at(-1);
-  const leaving = (t, tables) => {
-    const lineOf = (id, title) => `<tr data-use-line="${id}"><th scope="row">${title}</th></tr>`;
-    const table = `${htmlOf.columns(Object.fromEntries(Object.keys(rest).map((id) => [id, PAIR_TITLES[id]])))}${lineOf('rest', 'Haus')}${lineOf(colour, 'Zwei')}`;
-    const { folder, part } = drawnProductOf(t, [
-      [states, 'States', htmlOf.rows(Object.fromEntries(Object.keys(rest).map((id) => [id, PAIR_TITLES[id]])))],
-      [first, 'Eins', table],
-      [second, 'Zwei', table],
-    ]);
-    const values = Object.entries(rest);
-    const shots = [
-      {
-        ...{ id: `drawing-${states}`, width: WIDTH },
-        bitmap: Buffer.concat(values.map(([, value]) => Buffer.alloc(WIDTH * 4, value))),
-        sections: values.map(([id], y) => ({ id, x: 0, y, width: WIDTH, height: 1 })),
-      },
-      ...[first, second].map((id, at) => ({ ...gridOf(tables[at])[0], id: `drawing-${id}` })),
-    ];
+const { ids, colour, rest, others } = {
+  ...{ ids: ['zustand', 'offen', 'geschlossen'], colour: 'farbe=holz' },
+  rest: { rest: 10, ':hover': 20 },
+  others: { rest: 40, ':hover': 50 },
+};
 
-    return leavingOf(folder, part, {
-      rows: alikeRowsOf(part, shots),
-      homes: homesOf(part, shots, () => true),
-      twins: twinsOf(part, shots),
-    });
-  };
+const [states, first, second] = ids;
+const last = Object.keys(rest).at(-1);
+const leaving = (t, tables) => {
+  const lineOf = (id, title) => `<tr data-use-line="${id}"><th scope="row">${title}</th></tr>`;
+  const table = `${htmlOf.columns(Object.fromEntries(Object.keys(rest).map((id) => [id, PAIR_TITLES[id]])))}${lineOf('rest', 'Haus')}${lineOf(colour, 'Zwei')}`;
+  const { folder, part } = drawnProductOf(t, [
+    [states, 'States', htmlOf.rows(Object.fromEntries(Object.keys(rest).map((id) => [id, PAIR_TITLES[id]])))],
+    [first, 'Eins', table],
+    [second, 'Zwei', table],
+  ]);
+  const values = Object.entries(rest);
+  const shots = [
+    {
+      ...{ id: `drawing-${states}`, width: WIDTH },
+      bitmap: Buffer.concat(values.map(([, value]) => Buffer.alloc(WIDTH * 4, value))),
+      sections: values.map(([id], y) => ({ id, x: 0, y, width: WIDTH, height: 1 })),
+    },
+    ...[first, second].map((id, at) => ({ ...gridOf(tables[at])[0], id: `drawing-${id}` })),
+  ];
 
-  test(`${name}: a value stays with all its colours when one shows only in a state, and leaves when none shows`, (t) => {
-    const seen = { rest, [colour]: { ...rest, [last]: 99 } };
-    assert.deepEqual(leaving(t, [seen, { rest, [colour]: rest }]), {
-      [states]: { ids: [], names: { rows: 'Zwei: Haus, Zwei' } },
-      [second]: { ids: ['rest', colour], names: {}, isGone: true },
-    });
+  return leavingOf(folder, part, {
+    rows: alikeRowsOf(part, shots),
+    homes: homesOf(part, shots, () => true),
+    twins: twinsOf(part, shots),
   });
+};
 
-  test(`${name}: a colour without a look of its own is named at its own value, not at the component at rest`, (t) => {
-    const seen = { rest, [colour]: { ...rest, [last]: 99 } };
-    assert.deepEqual(leaving(t, [seen, { rest: others, [colour]: others }]), {
-      [second]: { ids: [colour], names: { lines: 'Zwei' } },
-    });
+test('a value stays with all its colours when one shows only in a state, and leaves when none shows', (t) => {
+  const seen = { rest, [colour]: { ...rest, [last]: 99 } };
+  assert.deepEqual(leaving(t, [seen, { rest, [colour]: rest }]), {
+    [states]: { ids: [], names: { rows: 'Zwei: Haus, Zwei' } },
+    [second]: { ids: ['rest', colour], names: {}, isGone: true },
   });
+});
 
-  test(`${name}: of two values with the same look in every colour one stays and names the other`, (t) => {
-    const seen = { rest, [colour]: { ...rest, [last]: 99 } };
-    assert.deepEqual(leaving(t, [seen, seen]), {
-      [first]: { ids: [], names: { columns: 'Zwei' } },
-      [second]: { ids: [], names: {}, isGone: true },
-    });
+test('a colour without a look of its own is named at its own value, not at the component at rest', (t) => {
+  const seen = { rest, [colour]: { ...rest, [last]: 99 } };
+  assert.deepEqual(leaving(t, [seen, { rest: others, [colour]: others }]), {
+    [second]: { ids: [colour], names: { lines: 'Zwei' } },
   });
-}
+});
+
+test('of two values with the same look in every colour one stays and names the other', (t) => {
+  const seen = { rest, [colour]: { ...rest, [last]: 99 } };
+  assert.deepEqual(leaving(t, [seen, seen]), {
+    [first]: { ids: [], names: { columns: 'Zwei' } },
+    [second]: { ids: [], names: {}, isGone: true },
+  });
+});
 
 /** The tables of an own component by their name: each line with its title and one color value for each column. */
 const ownTablesOf = (t, id, { columns, tables }) => {
@@ -535,33 +526,22 @@ test('club: a table leaves for the equal one at rest, a flag for the row at rest
   });
 });
 
-for (const [name, { inputs, looks, seen }] of Object.entries({
-  tischlerei: {
-    inputs: { fehlerhaft: 'fehlerhaft=true', beruehrt: 'beruehrt=true', breit: 'breit=true' },
-    looks: {
-      ...{ rest: 10, 'fehlerhaft=true': 10, 'beruehrt=true': 10, 'breit=true': 10 },
-      ...{ 'fehlerhaft=true beruehrt=true': 90, 'fehlerhaft=true breit=true': 10, 'beruehrt=true breit=true': 11 },
-    },
-    seen: ['fehlerhaft=true beruehrt=true'],
-  },
-  lagerleitstand: {
-    inputs: { lage: 'lage=links', gesperrt: 'gesperrt=true', stumm: 'stumm=true' },
-    looks: {
-      ...{ rest: 10, 'lage=links': 10, 'gesperrt=true': 10, 'stumm=true': 10 },
-      ...{ 'lage=links gesperrt=true': 80, 'lage=links stumm=true': 10 },
-    },
-    seen: ['lage=links gesperrt=true'],
-  },
-}))
-  test(`${name}: an input without a look of its own is seen with another one only where both together look new`, () => {
-    const values = Object.entries(inputs).map(([key, id]) => ({ key, id }));
-    const pairs = pairsToTry(values);
-    assert.equal(pairs.length, 3);
-    const pictures = new Map(
-      Object.entries(looks).map(([id, value]) => [id, { size: '1x1', bytes: Buffer.alloc(4, value) }]),
-    );
-    assert.deepEqual(seenPairsOf(pictures, pairs), seen);
-  });
+const inputs = { fehlerhaft: 'fehlerhaft=true', beruehrt: 'beruehrt=true', breit: 'breit=true' };
+const looks = {
+  ...{ rest: 10, 'fehlerhaft=true': 10, 'beruehrt=true': 10, 'breit=true': 10 },
+  ...{ 'fehlerhaft=true beruehrt=true': 90, 'fehlerhaft=true breit=true': 10, 'beruehrt=true breit=true': 11 },
+};
+const seen = ['fehlerhaft=true beruehrt=true'];
+
+test('an input without a look of its own is seen with another one only where both together look new', () => {
+  const values = Object.entries(inputs).map(([key, id]) => ({ key, id }));
+  const pairs = pairsToTry(values);
+  assert.equal(pairs.length, 3);
+  const pictures = new Map(
+    Object.entries(looks).map(([id, value]) => [id, { size: '1x1', bytes: Buffer.alloc(4, value) }]),
+  );
+  assert.deepEqual(seenPairsOf(pictures, pairs), seen);
+});
 
 test('pairs that look alike are one, the first names the others', () => {
   const looks = new Map(

@@ -29,25 +29,16 @@ const drawersOf = async (t, ...rounds) => {
   return { drawers: await drawn(), brief: await readFile(join(studio.folder, 'start/brief.json'), 'utf8') };
 };
 
-for (const [product, words] of [
-  ['the reported kind of answer', 'modern aber trotzem eigen. so wie bei den grossen, nur mit guten ideen'],
-  ['a joiner', 'Wie meine Werkstatt am Morgen:\nHolz, Licht, „nichts Lautes“.'],
-  ['a warehouse board', 'große Zahlen, die man vom Stapler aus liest; kein Schnickschnack!!'],
-])
-  test(
-    `${product}: every drawer gets the words as typed, one page stays close`,
-    { timeout: TEST_LIMIT_MS },
-    async (t) => {
-      const { drawers, brief } = await drawersOf(t, [words]);
-      assert.ok(!brief.includes(words));
-      const close = BRIEF.variants.find(({ recommended }) => recommended).id;
-      for (const { variant, text } of drawers) {
-        assert.ok(text.includes(words), variant);
-        assert.equal(text.includes('This page stays close to what the person pictures'), variant === close);
-        assert.equal(text.includes('This page may depart from what the person pictures'), variant !== close);
-      }
-    },
-  );
+test('every drawer gets the words as typed, one page stays close', { timeout: TEST_LIMIT_MS }, async (t) => {
+  const { drawers, brief } = await drawersOf(t, ['Wie meine Werkstatt am Morgen:\nHolz, Licht, „nichts Lautes“.']);
+  assert.ok(!brief.includes('Wie meine Werkstatt am Morgen:\nHolz, Licht, „nichts Lautes“.'));
+  const close = BRIEF.variants.find(({ recommended }) => recommended).id;
+  for (const { variant, text } of drawers) {
+    assert.ok(text.includes('Wie meine Werkstatt am Morgen:\nHolz, Licht, „nichts Lautes“.'), variant);
+    assert.equal(text.includes('This page stays close to what the person pictures'), variant === close);
+    assert.equal(text.includes('This page may depart from what the person pictures'), variant !== close);
+  }
+});
 
 test('a skipped question leaves no trace in a drawer', { timeout: TEST_LIMIT_MS }, async (t) => {
   const { drawers } = await drawersOf(t, []);

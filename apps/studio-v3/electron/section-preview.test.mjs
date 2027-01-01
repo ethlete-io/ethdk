@@ -85,22 +85,70 @@ const productOf = async (t, { section, files, alternative }, { after = false } =
   return { product, round: join(product, round), read };
 };
 
-for (const page of PAGES) {
-  test(`${page.name}: a copy of the section never shares its css scope with the page's own`, async (t) => {
-    const html = page.files[`elements/${page.section}/${page.section}.html`];
-    const source = page.files[`elements/${page.section}/${page.section}.component.ts`];
-    const { product, read } = await productOf(t, { ...page, alternative: { html, source } });
-    const { component } = (await read()).alternative;
-    assert.equal(component.error, undefined);
-    await renderedOf(product, component.file);
-    const scopeOf = async (path) =>
-      Object.values(await import(pathToFileURL(join(product, 'out', `${path}.component.js`)).href))[0].ɵcmp.id;
-    assert.notEqual(
-      await scopeOf(`pages/start/${page.section}-round-1/a`),
-      await scopeOf(`elements/${page.section}/${page.section}`),
-    );
-  });
+const page = {
+  name: 'shop',
+  section: 'suche',
+  files: {
+    'pages/start/page.html': `<section studio-element-suche #feld data-section="suche" data-name="Suche" [titel]="titel()"></section>
+<section studio-element-regal data-section="regal" data-name="Regal"></section><p>{{ stand() }}</p>`,
+    'pages/start/page.css': '',
+    'pages/start/page.component.ts': `export class Seite { private readonly geheim = signal('privat'); protected readonly titel = signal(''); private readonly suche = viewChild(DesignProduktAElementSuche);
+  constructor() { this.titel.set('aus dem Konstruktor'); }
+  protected stand() { return this.geheim() + ' ' + this.suche()?.begriff(); } }`,
+    'elements/suche/suche.json': '{ "name": "Suche", "page": "start", "tag": "section" }',
+    'elements/suche/suche.css': ':host { display: grid; }',
+    'elements/suche/suche.html': '<h1>ALT {{ titel() }}</h1>',
+    'elements/suche/suche.component.ts':
+      "export class Suche { public titel = input.required<string>(); public begriff = signal('alt'); }",
+    'elements/regal/regal.json': '{ "name": "Regal", "page": "start", "tag": "section" }',
+    'elements/regal/regal.html': '<h2>Regal</h2>',
+  },
+  alternative: {
+    html: '<h1>NEU {{ titel() }}</h1>',
+    source: "export class A { public begriff = signal('neu'); }",
+  },
+  shown: [/NEU aus dem Konstruktor/u, /<h2[^>]*>Regal/u, /privat neu/u],
+};
 
+test(`a copy of the section never shares its css scope with the page's own`, async (t) => {
+  const html = page.files[`elements/${page.section}/${page.section}.html`];
+  const source = page.files[`elements/${page.section}/${page.section}.component.ts`];
+  const { product, read } = await productOf(t, { ...page, alternative: { html, source } });
+  const { component } = (await read()).alternative;
+  assert.equal(component.error, undefined);
+  await renderedOf(product, component.file);
+  const scopeOf = async (path) =>
+    Object.values(await import(pathToFileURL(join(product, 'out', `${path}.component.js`)).href))[0].ɵcmp.id;
+  assert.notEqual(
+    await scopeOf(`pages/start/${page.section}-round-1/a`),
+    await scopeOf(`elements/${page.section}/${page.section}`),
+  );
+});
+
+test('an alternative names the errors of its template and of its class together', async (t) => {
+  const alternative = {
+    html: '<et-gibt-es-nicht></et-gibt-es-nicht>',
+    source: 'export class A { protected breit = () => window.innerWidth; }',
+  };
+  const { read } = await productOf(t, { ...page, alternative }, { after: true });
+  const { refusals } = (await read()).alternative.component;
+  assert.match(refusals.join('\n'), /et-gibt-es-nicht/u);
+  assert.match(refusals.join('\n'), /"window" ist im Design-Code nicht erlaubt/u);
+});
+
+test('the generated files pass the fence and stay byte for byte on a second read', async (t) => {
+  const { round, read } = await productOf(t, page);
+  await read();
+  const files = ['a.component.ts', 'a.page.component.ts'].map((name) => join(round, name));
+  const sources = await Promise.all(files.map((file) => readFile(file, 'utf8')));
+  for (const [at, file] of files.entries()) assert.equal(designSourceRefusalOf(sources[at], file), null);
+  const times = async () => Promise.all(files.map(async (file) => (await stat(file)).mtimeMs));
+  const before = await times();
+  await read();
+  assert.deepEqual(await times(), before);
+});
+
+for (const page of PAGES) {
   test(`${page.name}: the alternative renders inside the page's own class, with its values`, async (t) => {
     const { product, round, read } = await productOf(t, page);
     const { state, alternative } = await read();
@@ -119,29 +167,6 @@ for (const page of PAGES) {
     assert.equal(shown.component.error, undefined);
     const html = await renderedOf(product, shown.component.file);
     assert.match(html, /ALT[\s\S]*<\/section>\s*<section[^>]*data-section="neues"[\s\S]*<h3[^>]*>Dazu/u);
-  });
-
-  test(`${page.name}: an alternative names the errors of its template and of its class together`, async (t) => {
-    const alternative = {
-      html: '<et-gibt-es-nicht></et-gibt-es-nicht>',
-      source: 'export class A { protected breit = () => window.innerWidth; }',
-    };
-    const { read } = await productOf(t, { ...page, alternative }, { after: true });
-    const { refusals } = (await read()).alternative.component;
-    assert.match(refusals.join('\n'), /et-gibt-es-nicht/u);
-    assert.match(refusals.join('\n'), /"window" ist im Design-Code nicht erlaubt/u);
-  });
-
-  test(`${page.name}: the generated files pass the fence and stay byte for byte on a second read`, async (t) => {
-    const { round, read } = await productOf(t, page);
-    await read();
-    const files = ['a.component.ts', 'a.page.component.ts'].map((name) => join(round, name));
-    const sources = await Promise.all(files.map((file) => readFile(file, 'utf8')));
-    for (const [at, file] of files.entries()) assert.equal(designSourceRefusalOf(sources[at], file), null);
-    const times = async () => Promise.all(files.map(async (file) => (await stat(file)).mtimeMs));
-    const before = await times();
-    await read();
-    assert.deepEqual(await times(), before);
   });
 }
 

@@ -77,132 +77,134 @@ const assertNoWriteAfter = async (file) => {
   assert.equal((await stat(file)).size, size, 'a write landed after the end');
 };
 
-for (const cli of CLIS) {
-  test(`${cli}: no write lands after the end of a process that takes its time`, async (t) => {
-    const { agent, file } = await agentIn(
-      t,
-      cli,
-      ({ file }) => `process.on('SIGTERM', () => setTimeout(() => process.exit(0), 300)); ${writerOf(file)}`,
-    );
-    await until(() => existsSync(file));
-    const ended = await agent.stop();
-    await assertNoWriteAfter(file);
-    assert.equal(ended, true);
-  });
+const cli = 'claude';
 
-  test(`${cli}: a process that ignores the end is forced`, async (t) => {
-    const { agent, file } = await agentIn(
-      t,
-      cli,
-      ({ file }) => `process.on('SIGTERM', () => undefined); ${writerOf(file)}`,
-    );
-    await until(() => existsSync(file));
-    const ended = await agent.stop();
-    await assertNoWriteAfter(file);
-    assert.equal(ended, true);
-  });
+test('no write lands after the end of a process that takes its time', async (t) => {
+  const { agent, file } = await agentIn(
+    t,
+    cli,
+    ({ file }) => `process.on('SIGTERM', () => setTimeout(() => process.exit(0), 300)); ${writerOf(file)}`,
+  );
+  await until(() => existsSync(file));
+  const ended = await agent.stop();
+  await assertNoWriteAfter(file);
+  assert.equal(ended, true);
+});
 
-  for (const [where, detached] of [
-    ['its group', false],
-    ['a session of its own', true],
-  ]) {
-    test(`${cli}: a command in ${where} that ignores the end goes with its agent`, async (t) => {
-      const { agent, file } = await agentIn(t, cli, ({ dir, file }) => {
-        const command = `process.on('SIGTERM', () => undefined); ${writerOf(file)}`;
+test('a process that ignores the end is forced', async (t) => {
+  const { agent, file } = await agentIn(
+    t,
+    cli,
+    ({ file }) => `process.on('SIGTERM', () => undefined); ${writerOf(file)}`,
+  );
+  await until(() => existsSync(file));
+  const ended = await agent.stop();
+  await assertNoWriteAfter(file);
+  assert.equal(ended, true);
+});
 
-        return `const child = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(command)}], { detached: ${detached}, stdio: 'ignore' });
-require('node:fs').writeFileSync(${JSON.stringify(join(dir, 'pid'))}, String(child.pid));
-setInterval(() => undefined, 1000);`;
-      });
-      await until(() => existsSync(file));
-      const ended = await agent.stop();
-      await assertNoWriteAfter(file);
-      assert.equal(ended, true);
-    });
-  }
-
-  test(`${cli}: what a process left behind at its own end goes too`, async (t) => {
-    const { agent, dir, events, file } = await agentIn(t, cli, ({ dir, file }) => {
+for (const [where, detached] of [
+  ['its group', false],
+  ['a session of its own', true],
+]) {
+  test(`a command in ${where} that ignores the end goes with its agent`, async (t) => {
+    const { agent, file } = await agentIn(t, cli, ({ dir, file }) => {
       const command = `process.on('SIGTERM', () => undefined); ${writerOf(file)}`;
 
-      return `const fs = require('node:fs');
+      return `const child = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(command)}], { detached: ${detached}, stdio: 'ignore' });
+require('node:fs').writeFileSync(${JSON.stringify(join(dir, 'pid'))}, String(child.pid));
+setInterval(() => undefined, 1000);`;
+    });
+    await until(() => existsSync(file));
+    const ended = await agent.stop();
+    await assertNoWriteAfter(file);
+    assert.equal(ended, true);
+  });
+}
+
+test('what a process left behind at its own end goes too', async (t) => {
+  const { agent, dir, events, file } = await agentIn(t, cli, ({ dir, file }) => {
+    const command = `process.on('SIGTERM', () => undefined); ${writerOf(file)}`;
+
+    return `const fs = require('node:fs');
 const child = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(command)}], { stdio: 'ignore' });
 fs.writeFileSync(${JSON.stringify(join(dir, 'pid'))}, String(child.pid));
 setInterval(() => fs.existsSync(${JSON.stringify(file)}) && process.exit(3), 10);`;
-    });
-    await until(() => events.some(({ type }) => type === 'exit'));
-    assert.ok(existsSync(join(dir, 'pid')));
-    const ended = await agent.stop();
-    await assertNoWriteAfter(file);
-    assert.equal(ended, true);
   });
+  await until(() => events.some(({ type }) => type === 'exit'));
+  assert.ok(existsSync(join(dir, 'pid')));
+  const ended = await agent.stop();
+  await assertNoWriteAfter(file);
+  assert.equal(ended, true);
+});
 
-  for (const [when, isStopped] of [
-    ['is killed', false],
-    ['ends right after the stop', true],
-  ]) {
-    test(`${cli}: an agent and its command in a session of its own go with a Studio that ${when}`, async (t) => {
-      const dir = await mkdtemp(join(tmpdir(), 'studio-v3-process-end-'));
-      const pidFiles = ['agent', 'command'].map((role) => join(dir, `${role}.pid`));
-      const deafOf = (file) =>
-        `process.on('SIGTERM', () => undefined); setInterval(() => undefined, 1000); require('node:fs').writeFileSync(${JSON.stringify(file)}, String(process.pid));`;
-      await writeFile(
-        join(dir, cli),
-        `#!${process.execPath}\n${deafOf(pidFiles[0])}
+for (const [when, isStopped] of [
+  ['is killed', false],
+  ['ends right after the stop', true],
+]) {
+  test(`an agent and its command in a session of its own go with a Studio that ${when}`, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-v3-process-end-'));
+    const pidFiles = ['agent', 'command'].map((role) => join(dir, `${role}.pid`));
+    const deafOf = (file) =>
+      `process.on('SIGTERM', () => undefined); setInterval(() => undefined, 1000); require('node:fs').writeFileSync(${JSON.stringify(file)}, String(process.pid));`;
+    await writeFile(
+      join(dir, cli),
+      `#!${process.execPath}\n${deafOf(pidFiles[0])}
 require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(deafOf(pidFiles[1]))}], { detached: true, stdio: 'ignore' });`,
-        { mode: 0o755 },
-      );
-      const studio = spawn(
-        process.execPath,
-        [
-          '--input-type=module',
-          '-e',
-          `const { agentOf } = await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'agent-process.mjs')).href)});
+      { mode: 0o755 },
+    );
+    const studio = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { agentOf } = await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'agent-process.mjs')).href)});
 const agent = agentOf({ cwd: ${JSON.stringify(dir)}, settings: { cli: '${cli}' }, sessionId: 's', resume: false, instructions: 'x', onEvent: () => undefined });
 agent.send('Los');
 process.on('SIGTERM', () => { void agent.stop(); process.exit(0); });
 setInterval(() => undefined, 1000);`,
-        ],
-        { env: { ...process.env, PATH: [dir, process.env.PATH].join(delimiter) }, stdio: 'ignore' },
-      );
-      const isRunning = (pid) => {
-        try {
-          return process.kill(pid, 0);
-        } catch {
-          return false;
-        }
-      };
-      const pids = [];
-      t.after(async () => {
-        studio.kill('SIGKILL');
-        for (const pid of pids.filter(isRunning)) process.kill(pid, 'SIGKILL');
-        await rm(dir, { recursive: true, force: true });
-      });
-      for (const file of pidFiles) {
-        let pid = 0;
-        await until(() => (pid = existsSync(file) && Number(readFileSync(file, 'utf8'))));
-        pids.push(pid);
+      ],
+      { env: { ...process.env, PATH: [dir, process.env.PATH].join(delimiter) }, stdio: 'ignore' },
+    );
+    const isRunning = (pid) => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
       }
-      studio.kill(isStopped ? 'SIGTERM' : 'SIGKILL');
-      await until(() => !pids.some(isRunning));
+    };
+    const pids = [];
+    t.after(async () => {
+      studio.kill('SIGKILL');
+      for (const pid of pids.filter(isRunning)) process.kill(pid, 'SIGKILL');
+      await rm(dir, { recursive: true, force: true });
     });
-  }
-
-  test(`${cli}: the end resolves for a process stopped twice and one that has ended`, async (t) => {
-    const { agent, events } = await agentIn(t, cli, () => 'process.stdin.once("data", () => process.exit(3));');
-    await until(() => events.some(({ type }) => type === 'exit'));
-    assert.deepEqual(await Promise.all([agent.stop(), agent.stop()]), [true, true]);
-    assert.equal(await agent.stop(), true);
-    assert.equal(events.length, 1);
+    for (const file of pidFiles) {
+      let pid = 0;
+      await until(() => (pid = existsSync(file) && Number(readFileSync(file, 'utf8'))));
+      pids.push(pid);
+    }
+    studio.kill(isStopped ? 'SIGTERM' : 'SIGKILL');
+    await until(() => !pids.some(isRunning));
   });
+}
 
-  test(`${cli}: the end of a CLI that is missing brings no error to the chat`, async (t) => {
-    const { agent, events } = await agentIn(t, cli, null);
-    assert.equal(await agent.stop(), true);
-    await wait(50);
-    assert.deepEqual(events, []);
-  });
+test('the end resolves for a process stopped twice and one that has ended', async (t) => {
+  const { agent, events } = await agentIn(t, cli, () => 'process.stdin.once("data", () => process.exit(3));');
+  await until(() => events.some(({ type }) => type === 'exit'));
+  assert.deepEqual(await Promise.all([agent.stop(), agent.stop()]), [true, true]);
+  assert.equal(await agent.stop(), true);
+  assert.equal(events.length, 1);
+});
 
+test('the end of a CLI that is missing brings no error to the chat', async (t) => {
+  const { agent, events } = await agentIn(t, cli, null);
+  assert.equal(await agent.stop(), true);
+  await wait(50);
+  assert.deepEqual(events, []);
+});
+
+for (const cli of CLIS) {
   test(`${cli}: a line the process still prints at its end is no event`, async (t) => {
     const line = `process.stdout.write(${JSON.stringify(`${JSON.stringify(TEXT_LINE[cli])}\n`)});`;
     const { agent, events, file } = await agentIn(

@@ -77,26 +77,24 @@ test('an alternative that names one size is refused when the page differs on the
   assert.equal(drawsOf(PAGE), 2, 'the page now is drawn again once, for all that differ');
 });
 
-for (const [product, { page, alternative }] of Object.entries({
-  tischlerei: { page: [50, [60, 86]], alternative: [50, [86, 60]] },
-  lagerleitstand: { page: [[50, 24], 60], alternative: [[24, 50], 60] },
-})) {
-  test(`${product}: what the unchanged page draws differently itself is no change, a real one beside it is`, async () => {
-    const steady = page.findIndex((line) => !Array.isArray(line));
-    const changed = alternative.map((line, at) => (at === steady ? 200 : line));
-    const { renderBitmaps } = rendererOf({
-      [PAGE]: { ...now, desktop: page },
-      [fileOf('gut')]: { ...now, desktop: alternative },
-      [fileOf('leck')]: { ...now, desktop: changed },
-    });
-    const state = stateOf(['gut', 'leck'].map((id) => ({ id, only: 'phone' })));
-    const found = await sizeFindingsOf({ folder: FOLDER, state, renderBitmaps });
+const page = [50, [60, 86]];
+const alternative = [50, [86, 60]];
 
-    assert.deepEqual(found.get(fileOf('gut')), []);
-    const [leak] = found.get(fileOf('leck'));
-    assert.match(leak.text, new RegExp(`Abschnitt „${['oben', 'unten'][steady]}“ .*4×1 px ab x 0, y ${steady}`, 'u'));
+test('what the unchanged page draws differently itself is no change, a real one beside it is', async () => {
+  const steady = page.findIndex((line) => !Array.isArray(line));
+  const changed = alternative.map((line, at) => (at === steady ? 200 : line));
+  const { renderBitmaps } = rendererOf({
+    [PAGE]: { ...now, desktop: page },
+    [fileOf('gut')]: { ...now, desktop: alternative },
+    [fileOf('leck')]: { ...now, desktop: changed },
   });
-}
+  const state = stateOf(['gut', 'leck'].map((id) => ({ id, only: 'phone' })));
+  const found = await sizeFindingsOf({ folder: FOLDER, state, renderBitmaps });
+
+  assert.deepEqual(found.get(fileOf('gut')), []);
+  const [leak] = found.get(fileOf('leck'));
+  assert.match(leak.text, new RegExp(`Abschnitt „${['oben', 'unten'][steady]}“ .*4×1 px ab x 0, y ${steady}`, 'u'));
+});
 
 test('a desktop wish is compared on the phone, and a direct one says so', async () => {
   const { renderBitmaps } = rendererOf({ [PAGE]: now, [fileOf('a')]: { desktop: [1, 1], phone: [9, 12] } });

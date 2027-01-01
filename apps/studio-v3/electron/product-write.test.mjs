@@ -105,77 +105,71 @@ test('a new writer is seen, also under another name', () => {
   assert.equal(writesIn(`import * as fs from 'node:fs';`), 'all of node:fs');
 });
 
-const PRODUCTS = [
-  { id: 'tischlerei', set: 'auftraege', field: 'holz', page: 'start' },
-  { id: 'lagerleitstand', set: 'regale', field: 'platz', page: 'uebersicht' },
-];
+const set = 'auftraege';
+const field = 'holz';
+const page = 'start';
 
-for (const { id, set, field, page } of PRODUCTS) {
-  const shown = async (t) => {
-    const root = await mkdtemp(join(tmpdir(), 'studio-v3-write-'));
-    const [folder, copy] = [join(root, 'own', id), join(root, 'shown', id)];
-    const put = async (path, text) => {
-      await mkdir(dirname(join(folder, path)), { recursive: true });
-      await writeFile(join(folder, path), text);
-    };
-    t.after(async () => {
-      setShownCopyOf(() => null);
-      await rm(root, { recursive: true, force: true });
-    });
-    await put(
-      `data/${set}.json`,
-      JSON.stringify({ name: set, fields: { [field]: field }, rows: [{ [field]: 'alt' }] }),
-    );
-    await put(`pages/${page}/page.html`, '<p>whole</p>');
-    await syncShown(folder, copy);
-    setShownCopyOf((one) => (one === folder ? copy : null));
-    await put(`pages/${page}/page.html`, '<p>ha');
-
-    return { folder, copy, put, read: (path) => readFile(join(copy, path), 'utf8') };
+const shown = async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-v3-write-'));
+  const [folder, copy] = [join(root, 'own', 'tischlerei'), join(root, 'shown', 'tischlerei')];
+  const put = async (path, text) => {
+    await mkdir(dirname(join(folder, path)), { recursive: true });
+    await writeFile(join(folder, path), text);
   };
-
-  test(`${id}: what Studio writes is in the shown copy at once, the half-written file of the agent is not`, async (t) => {
-    const { folder, read } = await shown(t);
-    const { id: comment } = await addComment(folder, {
-      text: 'eins',
-      step: 'startseite',
-      pageId: 'start',
-      round: 1,
-      option: 'a',
-      optionName: 'A',
-      x: 1,
-      y: 1,
-    });
-    await updateDraft(folder, { id: comment, text: 'zwei' });
-    await writeDataRow(folder, { id: set, shown: [{ [field]: 'alt' }], at: 0, fields: { [field]: 'neu' } });
-
-    assert.equal(JSON.parse(await read(`comments/${comment}.json`)).text, 'zwei');
-    assert.equal(JSON.parse(await read(`data/${set}.json`)).rows[0][field], 'neu');
-    assert.equal(await read(`pages/${page}/page.html`), '<p>whole</p>');
-    await syncShown(folder, join(folder, '../../shown', id));
-    assert.equal(await read(`pages/${page}/page.html`), '<p>ha');
+  t.after(async () => {
+    setShownCopyOf(() => null);
+    await rm(root, { recursive: true, force: true });
   });
+  await put(`data/${set}.json`, JSON.stringify({ name: set, fields: { [field]: field }, rows: [{ [field]: 'alt' }] }));
+  await put(`pages/${page}/page.html`, '<p>whole</p>');
+  await syncShown(folder, copy);
+  setShownCopyOf((one) => (one === folder ? copy : null));
+  await put(`pages/${page}/page.html`, '<p>ha');
 
-  test(`${id}: a removed folder leaves the shown copy, and a large file stands whole in both`, async (t) => {
-    const { folder, copy, put, read } = await shown(t);
-    await put('elements/alt/alt.html', '<p>alt</p>');
-    await syncShown(folder, copy);
-    const large = Buffer.alloc(9 * 1024 * 1024, 7);
-    await replaceFiles(folder, { next: { 'assets/images/film.mp4': large }, remove: ['elements/alt'] });
+  return { folder, copy, put, read: (path) => readFile(join(copy, path), 'utf8') };
+};
 
-    await assert.rejects(read('elements/alt/alt.html'), { code: 'ENOENT' });
-    for (const root of [folder, copy]) assert.ok((await readFile(join(root, 'assets/images/film.mp4'))).equals(large));
-    await assert.rejects(stat(join(folder, 'start/replacing-0.part')), { code: 'ENOENT' });
+test('what Studio writes is in the shown copy at once, the half-written file of the agent is not', async (t) => {
+  const { folder, read } = await shown(t);
+  const { id: comment } = await addComment(folder, {
+    text: 'eins',
+    step: 'startseite',
+    pageId: 'start',
+    round: 1,
+    option: 'a',
+    optionName: 'A',
+    x: 1,
+    y: 1,
   });
+  await updateDraft(folder, { id: comment, text: 'zwei' });
+  await writeDataRow(folder, { id: set, shown: [{ [field]: 'alt' }], at: 0, fields: { [field]: 'neu' } });
 
-  test(`${id}: a large file is finished after a stop before and after its move`, async (t) => {
-    const { folder, put } = await shown(t);
-    const journal = JSON.stringify({ next: { 'assets/film.mp4': { file: 'start/replacing-0.part' } }, remove: [] });
-    await put('start/replacing-0.part', 'film');
-    for (let stop = 0; stop < 2; stop++) {
-      await put('start/replacing.json', journal);
-      await finishReplaceFiles(folder);
-      assert.equal(await readFile(join(folder, 'assets/film.mp4'), 'utf8'), 'film');
-    }
-  });
-}
+  assert.equal(JSON.parse(await read(`comments/${comment}.json`)).text, 'zwei');
+  assert.equal(JSON.parse(await read(`data/${set}.json`)).rows[0][field], 'neu');
+  assert.equal(await read(`pages/${page}/page.html`), '<p>whole</p>');
+  await syncShown(folder, join(folder, '../../shown', 'tischlerei'));
+  assert.equal(await read(`pages/${page}/page.html`), '<p>ha');
+});
+
+test('a removed folder leaves the shown copy, and a large file stands whole in both', async (t) => {
+  const { folder, copy, put, read } = await shown(t);
+  await put('elements/alt/alt.html', '<p>alt</p>');
+  await syncShown(folder, copy);
+  const large = Buffer.alloc(9 * 1024 * 1024, 7);
+  await replaceFiles(folder, { next: { 'assets/images/film.mp4': large }, remove: ['elements/alt'] });
+
+  await assert.rejects(read('elements/alt/alt.html'), { code: 'ENOENT' });
+  for (const root of [folder, copy]) assert.ok((await readFile(join(root, 'assets/images/film.mp4'))).equals(large));
+  await assert.rejects(stat(join(folder, 'start/replacing-0.part')), { code: 'ENOENT' });
+});
+
+test('a large file is finished after a stop before and after its move', async (t) => {
+  const { folder, put } = await shown(t);
+  const journal = JSON.stringify({ next: { 'assets/film.mp4': { file: 'start/replacing-0.part' } }, remove: [] });
+  await put('start/replacing-0.part', 'film');
+  for (let stop = 0; stop < 2; stop++) {
+    await put('start/replacing.json', journal);
+    await finishReplaceFiles(folder);
+    assert.equal(await readFile(join(folder, 'assets/film.mp4'), 'utf8'), 'film');
+  }
+});

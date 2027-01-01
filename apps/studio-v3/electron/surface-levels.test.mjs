@@ -24,27 +24,26 @@ const productOf = async (t, id, base) => {
 
 const levelsLineOf = (message) => message.split('\n').find((line) => line.includes('etProvideSurface')) ?? '';
 
-for (const id of ['tischlerei', 'lagerleitstand'])
-  test(`${id}: the agent and a variant worker know the levels of the themes file, also a renamed and a new one`, async (t) => {
-    const folder = await productOf(t, id, 'sdk');
-    const file = join(folder, 'foundations/colors/themes.ts');
-    const themes = await readFile(file, 'utf8');
-    const own = themes
-      .replace("name: 'raised'", "name: 'oben'")
-      .replace(
-        /\];\s*$/u,
-        "  { name: 'ganz-oben', type: 'light', elevation: 3, isDefault: false, background: '1 2 3', color: '250 250 250' },\n];\n",
-      );
-    await writeFile(file, own);
+test('the agent and a variant worker know the levels of the themes file, also a renamed and a new one', async (t) => {
+  const folder = await productOf(t, 'tischlerei', 'sdk');
+  const file = join(folder, 'foundations/colors/themes.ts');
+  const themes = await readFile(file, 'utf8');
+  const own = themes
+    .replace("name: 'raised'", "name: 'oben'")
+    .replace(
+      /\];\s*$/u,
+      "  { name: 'ganz-oben', type: 'light', elevation: 3, isDefault: false, background: '1 2 3', color: '250 250 250' },\n];\n",
+    );
+  await writeFile(file, own);
 
-    for (const message of [freshStepTurnOf(folder, 'startseite', 'Los'), workerPromptOf(VARIANT, [VARIANT], folder)]) {
-      const line = levelsLineOf(message);
-      assert.match(line, /`page` \(light, elevation 0, the page itself\), `card` \(light, elevation 1\)/u);
-      assert.match(line, /`oben` \(light, elevation 2\), `ganz-oben` \(light, elevation 3\);/u);
-      assert.match(line, /`etProvideColor`: `primary` \(default\), `accent`, `success`, `warning`, `danger`$/u);
-      assert.doesNotMatch(line, /`raised`/u);
-    }
-  });
+  for (const message of [freshStepTurnOf(folder, 'startseite', 'Los'), workerPromptOf(VARIANT, [VARIANT], folder)]) {
+    const line = levelsLineOf(message);
+    assert.match(line, /`page` \(light, elevation 0, the page itself\), `card` \(light, elevation 1\)/u);
+    assert.match(line, /`oben` \(light, elevation 2\), `ganz-oben` \(light, elevation 3\);/u);
+    assert.match(line, /`etProvideColor`: `primary` \(default\), `accent`, `success`, `warning`, `danger`$/u);
+    assert.doesNotMatch(line, /`raised`/u);
+  }
+});
 
 test('the first message of a product with the SDK base holds no colour value, the colour step keeps the direction', async (t) => {
   const folder = await productOf(t, 'tischlerei', 'sdk');

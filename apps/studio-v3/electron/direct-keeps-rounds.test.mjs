@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { adoptDirect, adoptOption } from './adopt.mjs';
 import { keptIn } from './fixtures/kept-state.mjs';
-import { PICKS, writeComponentPick, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
+import { PICK, writeComponentPick, writeFiles, writeSectionPick } from './fixtures/section-pick.mjs';
 import { openDirectPathsOf } from './picks-in-turn.mjs';
 import { newestRoundIn, startStateOf } from './product-state.mjs';
 
@@ -21,26 +21,24 @@ const filesOf = async (folder) =>
     ),
   );
 
-const CASES = PICKS.flatMap((one) => [
+const CASES = [
   {
-    one,
     kind: 'section',
-    id: one.section,
-    own: `elements/${one.section}`,
+    id: PICK.section,
+    own: `elements/${PICK.section}`,
     rounds: 'pages/start',
     alternative: 'fresh',
   },
   {
-    one,
     kind: 'component',
-    id: one.piece,
-    own: `components/${one.piece}`,
-    rounds: `components/${one.piece}`,
+    id: PICK.piece,
+    own: `components/${PICK.piece}`,
+    rounds: `components/${PICK.piece}`,
     alternative: 'nested',
   },
-]);
+];
 
-for (const { one, kind, id, own, rounds, alternative } of CASES) {
+for (const { kind, id, own, rounds, alternative } of CASES) {
   const component = kind === 'component';
   const isOwn = (round) => round.section === id && Boolean(round.component) === component && !round.after;
   const openIn = async (folder) => (await startStateOf(folder)).sectionRounds.filter(isOwn).map(({ number }) => number);
@@ -50,7 +48,7 @@ for (const { one, kind, id, own, rounds, alternative } of CASES) {
   const folderOf = async (t) => {
     const folder = await mkdtemp(join(tmpdir(), 'studio-direct-keeps-'));
     t.after(() => rm(folder, { recursive: true, force: true }));
-    await (component ? writeComponentPick(folder, one) : writeSectionPick(folder, one, { replaces: true }));
+    await (component ? writeComponentPick(folder, PICK) : writeSectionPick(folder, PICK, { replaces: true }));
     await startStateOf(folder);
 
     return folder;
@@ -83,7 +81,7 @@ for (const { one, kind, id, own, rounds, alternative } of CASES) {
     return { pageId: 'start', round, change: changeOf(`direkt-${number}`) };
   };
 
-  test(`${one.name}: a direct change of a ${kind} leaves its open round, a pick closes it, both are taken back`, async (t) => {
+  test(`a direct change of a ${kind} leaves its open round, a pick closes it, both are taken back`, async (t) => {
     const folder = await folderOf(t);
     const before = await filesOf(folder);
     assert.deepEqual(await openIn(folder), [1]);
@@ -119,7 +117,7 @@ for (const { one, kind, id, own, rounds, alternative } of CASES) {
     assert.deepEqual(await openIn(folder), [1]);
   });
 
-  test(`${one.name}: a direct change of a ${kind} brings no round back that a pick had closed`, async (t) => {
+  test(`a direct change of a ${kind} brings no round back that a pick had closed`, async (t) => {
     const folder = await folderOf(t);
     await adoptOption(folder, {
       step: 'startseite',

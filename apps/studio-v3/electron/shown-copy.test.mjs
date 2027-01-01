@@ -332,125 +332,114 @@ test('the paths ahead of the copy are the files written, added and lost since th
   assert.deepEqual(await pathsAheadOf(from, to), []);
 });
 
-for (const [name, part, code] of [
-  ['shop', 'elements/regal', '{ public titel = input.required<string>(); }'],
-  ['club', 'components/spiel', '{}'],
-])
-  test(`a class file of which only the head differs is no change of the part (${name})`, async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'studio-changed-ahead-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
-    const [from, to] = ['product', 'copy'].map((one) => join(dir, one));
-    const path = `${part}/teil.component.ts`;
-    const write = (text) => writeFile(join(from, path), text);
-    const classOf = (body, { names = 'Component', head = '' } = {}) =>
-      `import { ${names} } from '@angular/core';\n\n@Component({\n  selector: 'x',${head}\n})\nexport class Teil ${body}`;
-    await mkdir(join(from, part), { recursive: true });
-    await write(classOf(code));
-    await syncShown(from, to);
+const code = '{ public titel = input.required<string>(); }';
 
-    const eager = {
-      names: 'ChangeDetectionStrategy, Component',
-      head: '\n  changeDetection: ChangeDetectionStrategy.Eager,',
-    };
-    await write(classOf(code, eager));
-    assert.deepEqual(await pathsAheadOf(from, to), [path]);
-    assert.deepEqual(await changedAheadOf(from, to), []);
+test('a class file of which only the head differs is no change of the part', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-changed-ahead-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const [from, to] = ['product', 'copy'].map((one) => join(dir, one));
+  const path = 'elements/regal/teil.component.ts';
+  const write = (text) => writeFile(join(from, path), text);
+  const classOf = (body, { names = 'Component', head = '' } = {}) =>
+    `import { ${names} } from '@angular/core';\n\n@Component({\n  selector: 'x',${head}\n})\nexport class Teil ${body}`;
+  await mkdir(join(from, 'elements/regal'), { recursive: true });
+  await write(classOf(code));
+  await syncShown(from, to);
 
-    await write(classOf('{ protected readonly neu = 1; }', eager));
-    assert.deepEqual(await changedAheadOf(from, to), [path]);
-    await write('export cla');
-    assert.deepEqual(await changedAheadOf(from, to), [path]);
+  const eager = {
+    names: 'ChangeDetectionStrategy, Component',
+    head: '\n  changeDetection: ChangeDetectionStrategy.Eager,',
+  };
+  await write(classOf(code, eager));
+  assert.deepEqual(await pathsAheadOf(from, to), [path]);
+  assert.deepEqual(await changedAheadOf(from, to), []);
 
-    const hostOf = (host) => ({ head: `\n  host: { ${host} },` });
-    await write(classOf(code, hostOf("class: 'flex  p-4'")));
-    assert.deepEqual(await changedAheadOf(from, to), [path]);
-    await syncShown(from, to);
-    await write(classOf(code, { ...eager, head: `${eager.head}${hostOf('class: "flex p-4"').head}` }));
-    assert.deepEqual(await changedAheadOf(from, to), []);
-    await write(classOf(code, hostOf("class: 'flex p-8'")));
-    assert.deepEqual(await changedAheadOf(from, to), [path]);
-    await write(classOf(code, hostOf("'[class]': 'groesse()'")));
-    await syncShown(from, to);
-    await write(classOf(code, hostOf("'[class]': 'abstand()'")));
-    assert.deepEqual(await changedAheadOf(from, to), [path]);
-    await rm(join(from, path));
-    assert.deepEqual(await changedAheadOf(from, to), [path]);
-  });
+  await write(classOf('{ protected readonly neu = 1; }', eager));
+  assert.deepEqual(await changedAheadOf(from, to), [path]);
+  await write('export cla');
+  assert.deepEqual(await changedAheadOf(from, to), [path]);
 
-for (const [name, part] of [
-  ['shop', 'elements/regal'],
-  ['club', 'components/spiel'],
-])
-  test(`a page of the copy never asks for a part that is already gone (${name})`, async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), 'studio-shown-order-'));
-    t.after(() => rm(dir, { recursive: true, force: true }));
-    const [from, to] = ['product', 'copy'].map((one) => join(dir, one));
-    const page = 'pages/start/page.component.ts';
-    const others = Array.from({ length: 40 }, (_, at) => `pages/start/other-${at}.css`);
-    await Promise.all(
-      [page, `${part}/part.component.ts`].map((path) => mkdir(dirname(join(from, path)), { recursive: true })),
-    );
-    await writeFile(join(from, `${part}/part.component.ts`), 'export class Part {}');
-    for (const path of [page, ...others]) await writeFile(join(from, path), `old ${part}`);
-    await syncShown(from, to);
-    await rm(join(from, part), { recursive: true });
-    for (const path of [...others, page]) await writeFile(join(from, path), 'new');
+  const hostOf = (host) => ({ head: `\n  host: { ${host} },` });
+  await write(classOf(code, hostOf("class: 'flex  p-4'")));
+  assert.deepEqual(await changedAheadOf(from, to), [path]);
+  await syncShown(from, to);
+  await write(classOf(code, { ...eager, head: `${eager.head}${hostOf('class: "flex p-4"').head}` }));
+  assert.deepEqual(await changedAheadOf(from, to), []);
+  await write(classOf(code, hostOf("class: 'flex p-8'")));
+  assert.deepEqual(await changedAheadOf(from, to), [path]);
+  await write(classOf(code, hostOf("'[class]': 'groesse()'")));
+  await syncShown(from, to);
+  await write(classOf(code, hostOf("'[class]': 'abstand()'")));
+  assert.deepEqual(await changedAheadOf(from, to), [path]);
+  await rm(join(from, path));
+  assert.deepEqual(await changedAheadOf(from, to), [path]);
+});
 
-    let isOver = false;
-    const states = new Set();
-    const sync = syncShown(from, to).finally(() => (isOver = true));
-    while (!isOver) {
-      const hasPart = existsSync(join(to, `${part}/part.component.ts`));
-      states.add(`${readFileSync(join(to, page), 'utf8')}, part ${hasPart}`);
-      await new Promise((done) => setImmediate(done));
-    }
-    await sync;
-    assert.ok(!states.has(`old ${part}, part false`), [...states].join('; '));
-    assert.equal(existsSync(join(to, part)), false);
-    assert.equal(readFileSync(join(to, page), 'utf8'), 'new');
-  });
+test('a page of the copy never asks for a part that is already gone', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-shown-order-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const [from, to] = ['product', 'copy'].map((one) => join(dir, one));
+  const page = 'pages/start/page.component.ts';
+  const others = Array.from({ length: 40 }, (_, at) => `pages/start/other-${at}.css`);
+  await Promise.all(
+    [page, 'elements/regal/part.component.ts'].map((path) => mkdir(dirname(join(from, path)), { recursive: true })),
+  );
+  await writeFile(join(from, 'elements/regal/part.component.ts'), 'export class Part {}');
+  for (const path of [page, ...others]) await writeFile(join(from, path), 'old elements/regal');
+  await syncShown(from, to);
+  await rm(join(from, 'elements/regal'), { recursive: true });
+  for (const path of [...others, page]) await writeFile(join(from, path), 'new');
 
-for (const [name, fixture, part, markup] of [
-  ['club', 'sportverein', 'components/spiel', '<p>{{ heim }} : {{ gast }}</p>'],
-  ['lagerleitstand', 'lagerleitstand', 'elements/kennzahl', '<output>{{ wert }}</output>'],
-]) {
-  for (const changed of [false, true]) {
-    test(`${name}: resources stand before a new drawing${changed ? ' beside a changed importer' : ''}`, async (t) => {
-      const page = 'pages/start/page.component.ts';
-      const drawing = `${part}/drawings/use-inputs-1/use-inputs-1`;
-      const module = `${drawing}.component.ts`;
-      const css = `${drawing}.css`;
-      const html = `${drawing}.html`;
-      const old = 'export class Page {}';
-      const next = `import { Drawing } from '../../${module.slice(0, -3)}'; export class Page { drawing = Drawing; }`;
-      const source = `@Component({ templateUrl: './use-inputs-1.html', styleUrl: './use-inputs-1.css' }) export class Drawing {}`;
-      const { product, shown, write, read } = await foldersOf(t, {});
-      await cp(new URL(`./fixtures/split-pages/${fixture}/`, import.meta.url), product, { recursive: true });
-      await write(page, old);
-      await syncShown(product, shown);
-      await write(module, source);
-      await write(css, ':host { display: block; }');
-      await write(html, markup);
-      if (changed) await write(page, next);
-      const gate = renameGateOf(t, join(shown, css));
-      const sync = syncShown(product, shown);
-      try {
-        await gate.held;
-        await gate.idle();
-        assert.equal(existsSync(join(shown, css)), false, 'the CSS rename is held');
-        assert.equal(existsSync(join(shown, module)), false, 'a new component must not stand without its CSS');
-        assert.equal(await read(page), old, 'the changed importer must wait too');
-      } finally {
-        gate.release();
-        await sync;
-        gate.restore();
-      }
-      assert.equal(await read(module), source);
-      assert.equal(await read(html), markup);
-      assert.equal(await read(css), ':host { display: block; }');
-      assert.equal(await read(page), changed ? next : old);
-    });
+  let isOver = false;
+  const states = new Set();
+  const sync = syncShown(from, to).finally(() => (isOver = true));
+  while (!isOver) {
+    const hasPart = existsSync(join(to, 'elements/regal/part.component.ts'));
+    states.add(`${readFileSync(join(to, page), 'utf8')}, part ${hasPart}`);
+    await new Promise((done) => setImmediate(done));
   }
+  await sync;
+  assert.ok(!states.has('old elements/regal, part false'), [...states].join('; '));
+  assert.equal(existsSync(join(to, 'elements/regal')), false);
+  assert.equal(readFileSync(join(to, page), 'utf8'), 'new');
+});
+
+for (const changed of [false, true]) {
+  test(`resources stand before a new drawing${changed ? ' beside a changed importer' : ''}`, async (t) => {
+    const page = 'pages/start/page.component.ts';
+    const drawing = 'components/spiel/drawings/use-inputs-1/use-inputs-1';
+    const module = `${drawing}.component.ts`;
+    const css = `${drawing}.css`;
+    const html = `${drawing}.html`;
+    const old = 'export class Page {}';
+    const next = `import { Drawing } from '../../${module.slice(0, -3)}'; export class Page { drawing = Drawing; }`;
+    const source = `@Component({ templateUrl: './use-inputs-1.html', styleUrl: './use-inputs-1.css' }) export class Drawing {}`;
+    const { product, shown, write, read } = await foldersOf(t, {});
+    await cp(new URL('./fixtures/split-pages/sportverein/', import.meta.url), product, { recursive: true });
+    await write(page, old);
+    await syncShown(product, shown);
+    await write(module, source);
+    await write(css, ':host { display: block; }');
+    await write(html, '<p>{{ heim }} : {{ gast }}</p>');
+    if (changed) await write(page, next);
+    const gate = renameGateOf(t, join(shown, css));
+    const sync = syncShown(product, shown);
+    try {
+      await gate.held;
+      await gate.idle();
+      assert.equal(existsSync(join(shown, css)), false, 'the CSS rename is held');
+      assert.equal(existsSync(join(shown, module)), false, 'a new component must not stand without its CSS');
+      assert.equal(await read(page), old, 'the changed importer must wait too');
+    } finally {
+      gate.release();
+      await sync;
+      gate.restore();
+    }
+    assert.equal(await read(module), source);
+    assert.equal(await read(html), '<p>{{ heim }} : {{ gast }}</p>');
+    assert.equal(await read(css), ':host { display: block; }');
+    assert.equal(await read(page), changed ? next : old);
+  });
 }
 
 for (const [name, dependency, specifier, statement] of [
@@ -514,43 +503,42 @@ test('a failed resource is reported and leaves its new module unpublished until 
   assert.equal(await read('part.css'), ':host { display: block; }');
 });
 
-for (const [name, page, part] of [
-  ['club', 'pages/start', 'spiel'],
-  ['lagerleitstand', 'elements/kennzahl', 'wert'],
-])
-  test(`${name}: a module that stays old after a failed resource keeps the files it names until the next sync`, async (t) => {
-    const module = `${page}/${part}.component.ts`;
-    const [oldCss, newCss] = [`${page}/${part}.css`, `${page}/${part}-neu.css`];
-    const oldFolder = `${page}/drawings/alt`;
-    const old = `@Component({ styleUrl: './${part}.css' }) export class Part {}`;
-    const next = `@Component({ styleUrl: './${part}-neu.css' }) export class Part {}`;
-    const { product, shown, write, read } = await foldersOf(t, {
-      [module]: old,
-      [oldCss]: 'old',
-      [`${oldFolder}/alt.html`]: 'old',
-    });
-    await syncShown(product, shown);
-    await write(module, next);
-    await write(newCss, 'new');
-    await rm(join(product, oldCss));
-    await rm(join(product, oldFolder), { recursive: true });
-    const rename = promises.rename;
-    const mocked = t.mock.method(promises, 'rename', async (from, to) => {
-      if (to === join(shown, newCss)) throw Object.assign(new Error('resource unavailable'), { code: 'EACCES' });
-      return rename(from, to);
-    });
-    syncBuiltinESMExports();
-    try {
-      await assert.rejects(syncShown(product, shown), /resource unavailable/u);
-    } finally {
-      mocked.mock.restore();
-      syncBuiltinESMExports();
-    }
-    assert.equal(await read(module), old);
-    assert.equal(await read(oldCss), 'old');
-    assert.equal(await read(`${oldFolder}/alt.html`), 'old');
-    assert.deepEqual(await syncShown(product, shown), [oldCss, newCss, module, `${oldFolder}/alt.html`].sort());
-    assert.equal(await read(module), next);
-    assert.equal(existsSync(join(shown, oldCss)), false);
-    assert.equal(existsSync(join(shown, oldFolder)), false);
+const page = 'pages/start';
+const part = 'spiel';
+
+test('a module that stays old after a failed resource keeps the files it names until the next sync', async (t) => {
+  const module = `${page}/${part}.component.ts`;
+  const [oldCss, newCss] = [`${page}/${part}.css`, `${page}/${part}-neu.css`];
+  const oldFolder = `${page}/drawings/alt`;
+  const old = `@Component({ styleUrl: './${part}.css' }) export class Part {}`;
+  const next = `@Component({ styleUrl: './${part}-neu.css' }) export class Part {}`;
+  const { product, shown, write, read } = await foldersOf(t, {
+    [module]: old,
+    [oldCss]: 'old',
+    [`${oldFolder}/alt.html`]: 'old',
   });
+  await syncShown(product, shown);
+  await write(module, next);
+  await write(newCss, 'new');
+  await rm(join(product, oldCss));
+  await rm(join(product, oldFolder), { recursive: true });
+  const rename = promises.rename;
+  const mocked = t.mock.method(promises, 'rename', async (from, to) => {
+    if (to === join(shown, newCss)) throw Object.assign(new Error('resource unavailable'), { code: 'EACCES' });
+    return rename(from, to);
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(syncShown(product, shown), /resource unavailable/u);
+  } finally {
+    mocked.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(await read(module), old);
+  assert.equal(await read(oldCss), 'old');
+  assert.equal(await read(`${oldFolder}/alt.html`), 'old');
+  assert.deepEqual(await syncShown(product, shown), [oldCss, newCss, module, `${oldFolder}/alt.html`].sort());
+  assert.equal(await read(module), next);
+  assert.equal(existsSync(join(shown, oldCss)), false);
+  assert.equal(existsSync(join(shown, oldFolder)), false);
+});

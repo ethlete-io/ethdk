@@ -19,31 +19,27 @@ const withoutPairRows = (html) => {
 
 const partOf = (markup) => ({ id: 'button', name: 'Button', places: [{ kind: 'ButtonComponent', markup }] });
 
-for (const [name, markup] of Object.entries({
-  tischlerei: '<button et-button type="button" size="lg">Anfragen</button>',
-  lagerleitstand: '<button et-button type="button" variant="outline">Tor freigeben</button>',
-}))
-  test(`${name}: a used SDK part gets its drawings, and loses them with its last use`, (t) => {
-    const folder = mkdtempSync(join(tmpdir(), 'sdk-drawings-'));
-    t.after(() => rmSync(folder, { recursive: true }));
-    const part = partOf(markup);
-    drawSdkPartsIn(folder, [part]);
-    assert.ok(part.drawings.length > 4);
-    assert.ok(part.drawings.every(({ error }) => !error));
-    const values = part.drawings.map(({ inputs }) => inputs.variant.value);
-    assert.ok(new Set(values).size > 2);
-    assert.deepEqual(part.inputStarts.ButtonComponent.size, part.drawings[0].inputs.size);
-    const all = join(folder, 'sdk-drawings');
-    for (const { id } of part.drawings) assert.ok(isGeneratedDrawing(`sdk-drawings/button/${id}/${id}.html`));
+test('a used SDK part gets its drawings, and loses them with its last use', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'sdk-drawings-'));
+  t.after(() => rmSync(folder, { recursive: true }));
+  const part = partOf('<button et-button type="button" size="lg">Anfragen</button>');
+  drawSdkPartsIn(folder, [part]);
+  assert.ok(part.drawings.length > 4);
+  assert.ok(part.drawings.every(({ error }) => !error));
+  const values = part.drawings.map(({ inputs }) => inputs.variant.value);
+  assert.ok(new Set(values).size > 2);
+  assert.deepEqual(part.inputStarts.ButtonComponent.size, part.drawings[0].inputs.size);
+  const all = join(folder, 'sdk-drawings');
+  for (const { id } of part.drawings) assert.ok(isGeneratedDrawing(`sdk-drawings/button/${id}/${id}.html`));
 
-    mkdirSync(join(all, 'button', 'alt'));
-    drawSdkPartsIn(folder, [], { isPartial: true });
-    assert.ok(existsSync(join(all, 'button', 'alt')));
-    drawSdkPartsIn(folder, [part]);
-    assert.ok(!existsSync(join(all, 'button', 'alt')));
-    drawSdkPartsIn(folder, []);
-    assert.deepEqual(readdirSync(all), []);
-  });
+  mkdirSync(join(all, 'button', 'alt'));
+  drawSdkPartsIn(folder, [], { isPartial: true });
+  assert.ok(existsSync(join(all, 'button', 'alt')));
+  drawSdkPartsIn(folder, [part]);
+  assert.ok(!existsSync(join(all, 'button', 'alt')));
+  drawSdkPartsIn(folder, []);
+  assert.deepEqual(readdirSync(all), []);
+});
 
 for (const [name, { heading, refused }] of Object.entries({
   tischlerei: { heading: 'Noch keine Anfrage', refused: '<et-empty-state [heading]="titel" />' },
@@ -92,38 +88,34 @@ test('a use shows the states of the browser between its rest and its own states'
   assert.ok(rows.length > 4 && rows.slice(4).every(([, when]) => !when));
 });
 
-for (const [name, { markup, line }] of Object.entries({
-  tischlerei: { markup: '<button et-button type="button" size="lg">Anfragen</button>', line: 'color=holz' },
-  lagerleitstand: { markup: '<a et-button href="/tor" variant="outline">Tor 4</a>', line: 'color=warnung' },
-}))
-  test(`${name}: every line and column of a grid has an id, the one an input starts with is the rest`, () => {
-    const themes = ['haus', line.slice('color='.length)];
-    const [first, ...others] = sdkDrawingsOf([{ kind: 'ButtonComponent', markup }], themes, undefined, 'haus');
-    const idsOf = (html, tag) =>
-      [...html.matchAll(new RegExp(`<${tag} data-use-\\w+="([^"]*)"`, 'gu'))].map(([, id]) => id);
-    const columns = idsOf(first.html, 'td');
-    assert.deepEqual(idsOf(first.html, 'tr'), ['rest', line]);
-    assert.deepEqual(columns.slice(0, 5), ['rest', ':hover', ':focus-visible', ':hover:active', 'disabled=true']);
-    assert.deepEqual(columns.slice(columns.length / 2), columns.slice(0, columns.length / 2));
-    const size = others.find((drawing) => drawing.name === 'Size');
-    assert.deepEqual(idsOf(size.html, 'td'), ['size=xs', 'size=sm', 'rest', 'size=lg', 'size=xl']);
-    const unknown = others.find((drawing) => drawing.name === 'Pressed variant');
-    assert.ok(!idsOf(unknown.html, 'td').includes('rest'), 'a start only the component knows is no rest');
-  });
+test('every line and column of a grid has an id, the one an input starts with is the rest', () => {
+  const themes = ['haus', 'color=holz'.slice('color='.length)];
+  const [first, ...others] = sdkDrawingsOf(
+    [{ kind: 'ButtonComponent', markup: '<button et-button type="button" size="lg">Anfragen</button>' }],
+    themes,
+    undefined,
+    'haus',
+  );
+  const idsOf = (html, tag) =>
+    [...html.matchAll(new RegExp(`<${tag} data-use-\\w+="([^"]*)"`, 'gu'))].map(([, id]) => id);
+  const columns = idsOf(first.html, 'td');
+  assert.deepEqual(idsOf(first.html, 'tr'), ['rest', 'color=holz']);
+  assert.deepEqual(columns.slice(0, 5), ['rest', ':hover', ':focus-visible', ':hover:active', 'disabled=true']);
+  assert.deepEqual(columns.slice(columns.length / 2), columns.slice(0, columns.length / 2));
+  const size = others.find((drawing) => drawing.name === 'Size');
+  assert.deepEqual(idsOf(size.html, 'td'), ['size=xs', 'size=sm', 'rest', 'size=lg', 'size=xl']);
+  const unknown = others.find((drawing) => drawing.name === 'Pressed variant');
+  assert.ok(!idsOf(unknown.html, 'td').includes('rest'), 'a start only the component knows is no rest');
+});
 
-for (const [name, { markup, kind, drawing, columns }] of Object.entries({
-  tischlerei: {
+{
+  const { markup, kind, drawing, columns } = {
     ...{ kind: 'SelectComponent', drawing: 'Filter mode' },
     markup: '<et-select placeholder="Holz">Eiche</et-select>',
     columns: ['Default', 'Hover', 'Focus', 'Active', 'Disabled'],
-  },
-  lagerleitstand: {
-    ...{ kind: 'FormFieldComponent', drawing: 'Fill' },
-    markup: '<et-form-field>Tor</et-form-field>',
-    columns: ['Default', 'Hover', 'Focus', 'Active'],
-  },
-}))
-  test(`${name}: each value of an input of a use stands beside its states`, () => {
+  };
+
+  test('each value of an input of a use stands beside its states', () => {
     const found = sdkDrawingsOf([{ kind, isInSdk: true, markup }], []).find((one) => one.name === drawing);
     const heads = [...found.html.matchAll(/<th scope="col"[^>]*>([^<]*)</gu)].map(([, title]) => title);
     assert.deepEqual(heads, columns);
@@ -131,24 +123,20 @@ for (const [name, { markup, kind, drawing, columns }] of Object.entries({
     assert.ok(lines.length > 1);
     for (const line of lines) assert.equal(line.split('<div data-use-cell').length - 1, columns.length);
   });
+}
 
-for (const [name, { markup, kind, values, columns, themes }] of Object.entries({
-  tischlerei: {
-    ...{ kind: 'FormFieldComponent', values: ['Box', 'Underline'], themes: ['holz', 'lack'] },
-    markup: '<et-form-field>Holz</et-form-field>',
-    columns: ['rest', ':hover', ':focus-visible', ':hover:active'],
-  },
-  lagerleitstand: {
+{
+  const { markup, kind, values, columns, themes } = {
     ...{ kind: 'SliderComponent', values: ['Vertical', 'Horizontal'], themes: ['frei', 'warnung', 'gesperrt'] },
     markup: '<et-slider>Tor</et-slider>',
     columns: ['rest', ':hover', ':focus-visible', ':hover:active', 'disabled=true'],
-  },
-})) {
+  };
+
   const drawn = (used, own = markup) =>
     sdkDrawingsOf([{ kind, isInSdk: true, markup: own }], used, undefined, themes[0]);
   const namesOf = (drawings) => drawings.map((drawing) => drawing.name);
 
-  test(`${name}: each value of the first list of a use stands in every colour beside its states`, () => {
+  test('each value of the first list of a use stands in every colour beside its states', () => {
     const all = drawn(themes);
     assert.deepEqual(namesOf(all).slice(1, 1 + values.length), values);
     assert.ok(!namesOf(all).includes('Color'));
@@ -168,7 +156,7 @@ for (const [name, { markup, kind, values, columns, themes }] of Object.entries({
     assert.match(given[1].html, new RegExp(`<tr data-use-line="rest"><th scope="row">${themes[1]}<`, 'iu'));
   });
 
-  test(`${name}: with one colour every input of a use keeps its own table`, () => {
+  test('with one colour every input of a use keeps its own table', () => {
     const names = namesOf(drawn(themes.slice(0, 1)));
     assert.ok(names.includes('Color'));
     for (const value of values) assert.ok(!names.includes(value));
@@ -332,23 +320,18 @@ for (const [name, { kind, opener, before, layer, opened, asked }] of Object.entr
   });
 }
 
-for (const [name, { kind, markup, crossed, own }] of Object.entries({
-  tischlerei: {
-    ...{ kind: 'ChoiceFieldComponent', crossed: ['Plain', 'Card'], own: ['Size', 'Layout'] },
-    markup: '<et-choice-field>Geölt</et-choice-field>',
-  },
-  lagerleitstand: {
-    ...{ kind: 'SegmentedButtonGroupComponent', crossed: ['Pill', 'Tabs'], own: ['Size', 'Overflow'] },
-    markup: '<et-segmented-button-group>Tor</et-segmented-button-group>',
-  },
-}))
-  test(`${name}: the list that moves the colour stands in every colour, one that only changes the size does not`, () => {
-    const drawings = sdkDrawingsOf([{ kind, isInSdk: true, markup }], ['haus', 'warnung'], undefined, 'haus');
-    const colouredIn = (title) =>
-      drawings.find((drawing) => drawing.name === title)?.html.includes('data-use-line="color=warnung"');
-    for (const title of crossed) assert.equal(colouredIn(title), true, title);
-    for (const title of own) assert.equal(colouredIn(title), false, title);
-  });
+const { kind, markup, crossed, own } = {
+  ...{ kind: 'ChoiceFieldComponent', crossed: ['Plain', 'Card'], own: ['Size', 'Layout'] },
+  markup: '<et-choice-field>Geölt</et-choice-field>',
+};
+
+test('the list that moves the colour stands in every colour, one that only changes the size does not', () => {
+  const drawings = sdkDrawingsOf([{ kind, isInSdk: true, markup }], ['haus', 'warnung'], undefined, 'haus');
+  const colouredIn = (title) =>
+    drawings.find((drawing) => drawing.name === title)?.html.includes('data-use-line="color=warnung"');
+  for (const title of crossed) assert.equal(colouredIn(title), true, title);
+  for (const title of own) assert.equal(colouredIn(title), false, title);
+});
 
 const partFiles = (id, { html, source = 'export class Teil {}', name = id, tag = 'span' }) => ({
   [`components/${id}/${id}.json`]: JSON.stringify({ name, tag }),

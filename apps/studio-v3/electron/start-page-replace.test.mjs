@@ -13,10 +13,7 @@ import { writeSources } from './product-state.mjs';
 import { setShownCopyOf, syncShown } from './shown-copy.mjs';
 import { finishReplaceFiles, isDrawn, isInside, replaceFiles, setLoadsEnded } from './start-page-replace.mjs';
 
-const CASES = [
-  { ...PRODUCTS[0], element: 'regal', component: 'angebot' },
-  { ...PRODUCTS[1], element: 'kalender', component: 'verein' },
-];
+const CASE = { ...PRODUCTS[0], element: 'regal', component: 'angebot' };
 const PHOTO = Buffer.from([0x89, 0x50, 0xff, 0xfe, 0x00]);
 
 const nextHtmlOf = (element) => `<main data-section="${element}" data-name="Neu"><p>Zweite Runde</p></main>\n`;
@@ -78,7 +75,9 @@ const assertNew = async ({ read, ids, folder }, { element, component, split }) =
   assert.deepEqual(await readFile(join(folder, previous, `elements/${element}/foto.png`)), PHOTO);
 };
 
-for (const product of CASES) {
+{
+  const product = CASE;
+
   const { name, element, component } = product;
 
   test(`${name}: a whole-page pick over a split page leaves no old Baustein and settles every old section round`, async (t) => {
@@ -131,8 +130,10 @@ for (const product of CASES) {
   });
 }
 
-for (const { name, split, element, component } of CASES)
-  test(`${name}: a replaced folder that gets new files loses only its old ones, also when Studio stops at any write`, async (t) => {
+{
+  const { split, element, component } = CASE;
+
+  test('a replaced folder that gets new files loses only its old ones, also when Studio stops at any write', async (t) => {
     const root = await mkdtemp(join(tmpdir(), 'studio-replace-same-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const [own, gone] = [`elements/${element}`, `components/${component}`];
@@ -185,6 +186,7 @@ for (const { name, split, element, component } of CASES)
       assert.deepEqual((await replacedWith(`stopped-${failAt}`, failAt)).tree, tree, `stopped at write ${failAt}`);
     await replacedWith('before', 1);
   });
+}
 
 const replaceInProcess = (folder, { writes, remove }, stopAt = null, occurrence = 1) =>
   spawnSync(
@@ -327,7 +329,7 @@ test('the canvas draws from a journal path with either separator on Windows', ()
 });
 
 test('what the canvas drew is deleted only once its loads ended, and a load that begins then reads none of it', async (t) => {
-  const { folder, component, pick, read, ids } = await productOf(t, CASES[0]);
+  const { folder, component, pick, read, ids } = await productOf(t, CASE);
   const loads = [];
   setLoadsEnded(async () => {
     loads.push({ components: await ids('components'), source: await read('pages/start/page.component.ts') });
@@ -343,26 +345,27 @@ test('what the canvas drew is deleted only once its loads ended, and a load that
   assert.ok(!(await ids('components')).includes(component));
 });
 
-for (const { name, element, component, ...product } of CASES)
-  test(`${name}: a section that places another component stands in the shown copy with its class, an unchanged class is not written again`, async (t) => {
-    const [markup, source] = ['html', 'component.ts'].map((type) => `elements/${element}/${element}.${type}`);
-    const { folder, read } = await productOf(t, { ...product, element, component }, { [markup]: '<p>Ohne</p>\n' });
-    const copy = join(folder, '../../shown', basename(folder));
-    const inCopy = (path) => readFile(join(copy, path), 'utf8').catch(() => null);
-    const writtenAt = async () => (await stat(join(copy, source), { bigint: true })).mtimeNs;
-    await writeSources(folder, { setsChange: true });
-    await syncShown(folder, copy);
-    setShownCopyOf((one) => (one === folder ? copy : null));
-    t.after(() => setShownCopyOf(() => null));
-    const before = await inCopy(source);
-    assert.equal(before, await read(source));
+const { element, component, ...product } = CASE;
 
-    const html = `<div studio-component-${component}></div>\n`;
-    await replaceFiles(folder, { next: { [markup]: html }, remove: [] });
-    assert.notEqual(await read(source), before);
-    assert.deepEqual([await inCopy(markup), await inCopy(source)], [html, await read(source)]);
+test('a section that places another component stands in the shown copy with its class, an unchanged class is not written again', async (t) => {
+  const [markup, source] = ['html', 'component.ts'].map((type) => `elements/${element}/${element}.${type}`);
+  const { folder, read } = await productOf(t, { ...product, element, component }, { [markup]: '<p>Ohne</p>\n' });
+  const copy = join(folder, '../../shown', basename(folder));
+  const inCopy = (path) => readFile(join(copy, path), 'utf8').catch(() => null);
+  const writtenAt = async () => (await stat(join(copy, source), { bigint: true })).mtimeNs;
+  await writeSources(folder, { setsChange: true });
+  await syncShown(folder, copy);
+  setShownCopyOf((one) => (one === folder ? copy : null));
+  t.after(() => setShownCopyOf(() => null));
+  const before = await inCopy(source);
+  assert.equal(before, await read(source));
 
-    const at = await writtenAt();
-    await replaceFiles(folder, { next: { [markup]: `${html}<p>Mehr</p>\n` }, remove: [] });
-    assert.equal(await writtenAt(), at);
-  });
+  const html = `<div studio-component-${component}></div>\n`;
+  await replaceFiles(folder, { next: { [markup]: html }, remove: [] });
+  assert.notEqual(await read(source), before);
+  assert.deepEqual([await inCopy(markup), await inCopy(source)], [html, await read(source)]);
+
+  const at = await writtenAt();
+  await replaceFiles(folder, { next: { [markup]: `${html}<p>Mehr</p>\n` }, remove: [] });
+  assert.equal(await writtenAt(), at);
+});

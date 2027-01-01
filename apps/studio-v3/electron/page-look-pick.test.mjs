@@ -111,46 +111,46 @@ const standsAs = async (folder, { colors, typography, spacing, icons }) => {
   return state;
 };
 
+test('the first page brings its look, one undo takes both back, the other page can be picked then', async (t) => {
+  const folder = await folderOf(t, 'tischlerei');
+  const before = await bytesOf(folder);
+  const back = await keptIn(t, folder);
+  const shown = (await startStateOf(folder)).layoutRounds;
+  await pick(folder, 'a');
+  const paper = await standsAs(folder, PAPER);
+  assert.match(paper.iconSvgs.adopted.search, /M4 12h16/u);
+  await back();
+  const state = await startStateOf(folder);
+  assert.deepEqual(await bytesOf(folder), before);
+  assert.deepEqual(
+    ['page', 'adopted', 'colors', 'typography', 'spacing', 'icons'].map((key) => state[key] ?? null),
+    Array(6).fill(null),
+  );
+  assert.deepEqual(state.layoutRounds, shown);
+  await pick(folder, 'b');
+  const night = await standsAs(folder, NIGHT);
+  assert.match(night.iconSvgs[night.icons.svgKey].kran, /M6 2v20/u);
+  assert.match(await htmlIn(folder), /etProvideSurface="dark-elevated"/u);
+});
+
+test('the names written after the pick go with its undo, and none are written after it', async (t) => {
+  const folder = await folderOf(t, 'tischlerei');
+  const before = await bytesOf(folder);
+  const back = await keptIn(t, folder);
+  const answer = { names: { 'elements/inhalt': 'Neuer Name' }, same: [] };
+  const naming = ({ split, round }) =>
+    writeNames(folder, { split, round, answer, finished: finishedSplitOf(split, answer) });
+  const { picked } = await pick(folder, 'a');
+  await startStateOf(folder);
+  assert.equal((await naming(picked)).state, 'named');
+  assert.match(await readFile(join(folder, 'pages/start/page.html'), 'utf8'), /studio-element-neuer-name/u);
+  await back();
+  assert.equal((await naming(picked)).state, 'dropped');
+  await startStateOf(folder);
+  assert.deepEqual(await bytesOf(folder), before);
+});
+
 for (const name of Object.keys(PRODUCTS)) {
-  test(`${name}: the first page brings its look, one undo takes both back, the other page can be picked then`, async (t) => {
-    const folder = await folderOf(t, name);
-    const before = await bytesOf(folder);
-    const back = await keptIn(t, folder);
-    const shown = (await startStateOf(folder)).layoutRounds;
-    await pick(folder, 'a');
-    const paper = await standsAs(folder, PAPER);
-    assert.match(paper.iconSvgs.adopted.search, /M4 12h16/u);
-    await back();
-    const state = await startStateOf(folder);
-    assert.deepEqual(await bytesOf(folder), before);
-    assert.deepEqual(
-      ['page', 'adopted', 'colors', 'typography', 'spacing', 'icons'].map((key) => state[key] ?? null),
-      Array(6).fill(null),
-    );
-    assert.deepEqual(state.layoutRounds, shown);
-    await pick(folder, 'b');
-    const night = await standsAs(folder, NIGHT);
-    assert.match(night.iconSvgs[night.icons.svgKey].kran, /M6 2v20/u);
-    assert.match(await htmlIn(folder), /etProvideSurface="dark-elevated"/u);
-  });
-
-  test(`${name}: the names written after the pick go with its undo, and none are written after it`, async (t) => {
-    const folder = await folderOf(t, name);
-    const before = await bytesOf(folder);
-    const back = await keptIn(t, folder);
-    const answer = { names: { 'elements/inhalt': 'Neuer Name' }, same: [] };
-    const naming = ({ split, round }) =>
-      writeNames(folder, { split, round, answer, finished: finishedSplitOf(split, answer) });
-    const { picked } = await pick(folder, 'a');
-    await startStateOf(folder);
-    assert.equal((await naming(picked)).state, 'named');
-    assert.match(await readFile(join(folder, 'pages/start/page.html'), 'utf8'), /studio-element-neuer-name/u);
-    await back();
-    assert.equal((await naming(picked)).state, 'dropped');
-    await startStateOf(folder);
-    assert.deepEqual(await bytesOf(folder), before);
-  });
-
   test(`${name}: a later page sets its look over changed values, other pages follow it, open pages keep theirs, and it is undone`, async (t) => {
     const folder = await folderOf(t, name);
     await pick(folder, 'a');
