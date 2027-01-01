@@ -167,6 +167,7 @@ export const treeOf = (html) => {
         isSdkPart: !isTemplate && sdkStyles(node),
         sdkClasses: sdkClassNamesOn(node),
         defaults: sdkHostOf(node)?.defaults,
+        staticAttributes: sdkHostOf(node)?.staticAttributes,
         isSection: node.attributes.some(({ name }) => name === 'data-section'),
         isVoid: !node.endSourceSpan || VOID_TAGS.has(tag),
         at: node.startSourceSpan.start.offset + 1 + tag.length,

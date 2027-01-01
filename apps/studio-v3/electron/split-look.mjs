@@ -152,7 +152,7 @@ export const matcherOf = (slots, slotsById, isRow = false) => {
 
     return bind(env, read(slot), own.slice(start.length, own.length - end.length), scope);
   };
-  const attribute = (known, place, scope, env, defaults) => {
+  const attribute = (known, place, scope, env, { defaults, staticAttributes } = {}) => {
     const { name, value, source } = known;
     if (isStatic(value)) {
       if (!isStatic(place?.value)) return null;
@@ -203,6 +203,7 @@ export const matcherOf = (slots, slotsById, isRow = false) => {
     if (input && defaults.get(input) !== undefined) return bind(env, slot, sdkDefaultOf({ defaults }, input), scope);
     if (!place) return name.startsWith('[attr.') ? bind(env, slot, undefined, scope) : null;
     if (isStatic(place.value)) {
+      if (staticAttributes?.has(place.name.toLowerCase())) return null;
       if (/\bsrc\b/u.test(name) && place.value.startsWith('assets/') !== isAsset) return null;
 
       return bind(env, slot, place.value, scope);
@@ -211,7 +212,7 @@ export const matcherOf = (slots, slotsById, isRow = false) => {
 
     return bind(env, slot, { ...plain(place.value), expression: place.value.expression.replace(pipe, '') }, scope);
   };
-  const attributesOf = (known, place, scope, env, defaults) => {
+  const attributesOf = (known, place, scope, env, host) => {
     const rest = new Set(place);
     const bare = (name) => name.replace(/^\[(?:attr\.)?|\]$/gu, '');
     let now = env;
@@ -219,7 +220,7 @@ export const matcherOf = (slots, slotsById, isRow = false) => {
       const own =
         place.find(({ name }) => name === one.name) ??
         (one.name.startsWith('[') ? place.find(({ name }) => name === bare(one.name)) : undefined);
-      now &&= attribute(one, own, scope, now, defaults);
+      now &&= attribute(one, own, scope, now, host);
       rest.delete(own);
     }
 
@@ -231,7 +232,7 @@ export const matcherOf = (slots, slotsById, isRow = false) => {
     const bare = (name) => name.replace(/^(?:\[\(|[[(])|(?:\)\]|[\])])$/gu, '');
     const given = known.attributes.filter(({ name }) => inputs.has(bare(name)));
     const others = known.attributes.filter((one) => !given.includes(one) && one.name !== `studio-component-${id}`);
-    let now = attributesOf(others, place.attributes, scope, env);
+    let now = attributesOf(others, place.attributes, scope, env, place);
     const { inputs: own } = place.component;
     for (const { name, value, source, event } of given) {
       const passed = own[bare(name)];
@@ -294,7 +295,7 @@ export const matcherOf = (slots, slotsById, isRow = false) => {
     if (known.tag !== place.tag) return null;
     const id = known.attributes.map(({ name }) => /^studio-component-(.+)$/u.exec(name)?.[1]).find(Boolean);
     if (id) return then(hosted(known, id, place, scope, env));
-    const now = attributesOf(known.attributes, place.attributes, scope, env, place.defaults);
+    const now = attributesOf(known.attributes, place.attributes, scope, env, place);
     const inner = place.names?.length ? new Set([...scope, ...place.names]) : scope;
 
     return now && lists(known.children, place.children, inner, now, next);

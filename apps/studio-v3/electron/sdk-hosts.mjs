@@ -11,7 +11,7 @@ const SDK_LIST = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url)
 
 export const SDK_PACKAGES = ['@ethlete/components', '@ethlete/core'];
 
-/** @typedef {{ name: string; from: string; selector: string; part: string; holdsContent: boolean; hasLook: boolean; slots: string[]; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean; theme?: 'color'; movesColour?: boolean; creationOnly?: boolean }> }} SdkClass */
+/** @typedef {{ name: string; from: string; selector: string; part: string; holdsContent: boolean; hasLook: boolean; slots: string[]; staticAttributes: string[]; inputs: Record<string, { type?: string; values?: string[]; open?: boolean; default?: unknown; unset?: boolean; theme?: 'color'; movesColour?: boolean; creationOnly?: boolean }> }} SdkClass */
 
 /** @type {SdkClass[] | null} */
 let listed = null;
@@ -19,14 +19,14 @@ let listed = null;
 /** The public SDK components and directives with a selector, from the generated list. @returns {SdkClass[]} */
 export const sdkClasses = () => {
   if (listed) return listed;
-  /** @type {{ parts: Record<string, { classes: Record<string, { from?: string; selector?: string; holdsContent?: boolean; hasLook?: boolean; slots?: string[]; inputs: SdkClass['inputs'] }> }> }} */
+  /** @type {{ parts: Record<string, { classes: Record<string, { from?: string; selector?: string; holdsContent?: boolean; hasLook?: boolean; slots?: string[]; staticAttributes?: string[]; inputs: SdkClass['inputs'] }> }> }} */
   const { parts } = JSON.parse(readFileSync(SDK_LIST, 'utf8'));
   listed = Object.entries(parts).flatMap(([part, { classes }]) =>
     Object.entries(classes).flatMap(
-      ([
-        name,
-        { from = '@ethlete/components', selector, holdsContent = false, hasLook = false, slots = [], inputs },
-      ]) => (selector ? [{ name, from, selector, part, holdsContent, hasLook, slots, inputs }] : []),
+      ([name, { from = '@ethlete/components', selector, holdsContent = false, hasLook = false, ...own }]) =>
+        selector
+          ? [{ name, from, selector, part, holdsContent, hasLook, slots: [], staticAttributes: [], ...own }]
+          : [],
     ),
   );
 
@@ -226,7 +226,7 @@ export function sdkStyles(node) {
 /** The `defaults` value of an input that holds `undefined` where no place gives it. */
 export const UNSET = Symbol('unset');
 
-/** What the generated list knows of an SDK host: the `name` it is written with (its tag, else its attribute), its `inputs`, the `values` of each input that takes no others, and the `defaults` of all inputs, `undefined` where the list has none; `null` for any other node. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
+/** What the generated list knows of an SDK host: the `name` it is written with (its tag, else its attribute), its `inputs`, the `values` of each input that takes no others, the `defaults` of all inputs, `undefined` where the list has none, and the `staticAttributes` it reads; `null` for any other node. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
 export function sdkHostOf(node) {
   /** @type {string[]} */
   const tags = [];
@@ -258,7 +258,9 @@ export function sdkHostOf(node) {
     }),
   );
 
-  return name ? { name, inputs: [...inputs.keys()], values, defaults } : null;
+  const staticAttributes = new Set([...matched].flatMap((one) => one.staticAttributes));
+
+  return name ? { name, inputs: [...inputs.keys()], values, defaults, staticAttributes } : null;
 }
 
 /** @typedef {{ name: string; input: string; items: Set<string> }} SdkRowTemplate */

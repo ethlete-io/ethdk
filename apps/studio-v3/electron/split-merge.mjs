@@ -887,7 +887,12 @@ export const mergerOf = (
           name.startsWith('#') ||
           (first.isHost &&
             !isSdkInput &&
-            !(values.every((value) => value && !isStatic(value)) && all.every((node) => isDomBinding(node, name)))))
+            !(
+              all.every((node) => isDomBinding(node, name)) &&
+              (values.every((value) => value && !isStatic(value)) ||
+                (values.every((value) => value === undefined || isStatic(value)) &&
+                  !all.some(({ staticAttributes }) => staticAttributes?.has(name.toLowerCase()))))
+            )))
       )
         throw new Refused(`${first.tag} ${name}`);
       if (hasTextAround) return withTextAround(name, values, at, scope);

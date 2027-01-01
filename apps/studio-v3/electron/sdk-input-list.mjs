@@ -298,6 +298,67 @@ const hasLook = (checker, declaration) => {
   );
 };
 
+const ATTRIBUTE_READ = /^(?:get|has)Attribute$/u;
+
+const nameNodeOf = (node) => {
+  if (ts.isNewExpression(node) && node.expression.getText() === 'HostAttributeToken') return node.arguments?.[0];
+  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression))
+    return ATTRIBUTE_READ.test(node.expression.name.text) ? node.arguments[0] : undefined;
+};
+
+const functionOf = (checker, identifier) => {
+  const symbol = checker.getSymbolAtLocation(identifier);
+  const target = symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+  const declaration = target?.valueDeclaration;
+  const isFunction =
+    declaration &&
+    (ts.isFunctionDeclaration(declaration) ||
+      (ts.isVariableDeclaration(declaration) && declaration.initializer && ts.isFunctionLike(declaration.initializer)));
+  const file = declaration?.getSourceFile().fileName;
+
+  return isFunction && [LIB, CORE_LIB].some((lib) => file.startsWith(`${lib}/`)) ? declaration : null;
+};
+
+/**
+ * The attributes a class reads from the DOM, where a bound value is not there yet: its `HostAttributeToken`s and
+ * `getAttribute` calls, with those of its base classes, host directives and the functions it names.
+ */
+const staticAttributesOf = (checker, declaration) => {
+  const names = new Set();
+  const seen = new Set();
+  const follow = (target) => {
+    if (!target || seen.has(target)) return;
+    seen.add(target);
+    visit(target);
+  };
+  const visit = (node) => {
+    const nameNode = nameNodeOf(node);
+    if (nameNode) {
+      const type = checker.getTypeAtLocation(nameNode);
+      if (type.isStringLiteral()) names.add(type.value.toLowerCase());
+      else if (ts.isNewExpression(node))
+        throw new Error(`${node.getSourceFile().fileName}: HostAttributeToken without a literal name`);
+    }
+    if (ts.isIdentifier(node)) follow(functionOf(checker, node));
+    if (ts.isClassDeclaration(node)) {
+      for (const clause of node.heritageClauses ?? [])
+        if (clause.token === ts.SyntaxKind.ExtendsKeyword)
+          follow(classOfIdentifier(checker, clause.types[0].expression));
+      const hostDirectives = propertyOf(decoratorArgOf(node), 'hostDirectives');
+      for (const entry of hostDirectives && ts.isArrayLiteralExpression(hostDirectives)
+        ? hostDirectives.elements
+        : []) {
+        const directive = ts.isObjectLiteralExpression(entry) ? propertyOf(entry, 'directive') : entry;
+        follow(directive && classOfIdentifier(checker, directive));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  follow(declaration);
+
+  return [...names].sort();
+};
+
 const exportedClassesOf = (checker, entry, lib) =>
   checker
     .getExportsOfModule(checker.getSymbolAtLocation(entry))
@@ -402,6 +463,7 @@ export const sdkInputListOf = async ({ program, checker } = sdkProgramOf()) => {
   const parts = {};
   const partOf = (group) => (parts[group] ??= { classes: {}, variables: [] });
 
+  const declarationOf = new Map();
   const addClasses = (declarations, { group, from }) => {
     for (const declaration of declarations.toSorted((a, b) => a.name.text.localeCompare(b.name.text, 'en'))) {
       const selector = propertyOf(decoratorArgOf(declaration), 'selector');
@@ -415,7 +477,7 @@ export const sdkInputListOf = async ({ program, checker } = sdkProgramOf()) => {
           return [key, marked];
         }),
       );
-      partOf(group(declaration.getSourceFile().fileName)).classes[declaration.name.text] = {
+      const listed = {
         ...(from ? { from } : {}),
         ...(selector && ts.isStringLiteralLike(selector) ? { selector: selector.text.replace(/\s+/gu, ' ') } : {}),
         ...(holdsContent(checker, declaration) ? { holdsContent: true } : {}),
@@ -424,6 +486,8 @@ export const sdkInputListOf = async ({ program, checker } = sdkProgramOf()) => {
         doc: docOf(checker, checker.getSymbolAtLocation(declaration.name)),
         inputs,
       };
+      partOf(group(declaration.getSourceFile().fileName)).classes[declaration.name.text] = listed;
+      declarationOf.set(listed, declaration);
     }
   };
   addClasses(classes, { group: groupOf });
@@ -433,6 +497,10 @@ export const sdkInputListOf = async ({ program, checker } = sdkProgramOf()) => {
   for (const { classes: listed } of Object.values(parts)) {
     for (const input of Object.values(listed).flatMap(({ inputs }) => Object.values(inputs)))
       if (creationOnly.has(memberOf.get(input))) input.creationOnly = true;
+  }
+  for (const [listed, declaration] of declarationOf) {
+    const staticAttributes = staticAttributesOf(checker, declaration);
+    if (staticAttributes.length) listed.staticAttributes = staticAttributes;
   }
   for (const [group, names] of variables) {
     const own = [...names].filter((name) => !isShared(name)).sort();

@@ -66,6 +66,16 @@ test('a prompt marker without a block, and a block without a marker, throw', () 
   assert.throws(() => filledPromptOf('text', { z: () => '' }), /without a marker: z/u);
 });
 
+test('the generated SDK input list holds the static attributes each part reads', () => {
+  const { parts } = JSON.parse(readFileSync(SDK_INPUT_LIST_FILE, 'utf8'));
+  const classes = Object.assign({}, ...Object.values(parts).map((part) => part.classes));
+  assert.deepEqual(classes.ProgressBarComponent.staticAttributes, ['aria-label']);
+  assert.deepEqual(classes.SpinnerComponent.staticAttributes, ['aria-label']);
+  assert.deepEqual(classes.ButtonComponent.staticAttributes, ['tabindex']);
+  assert.ok(classes.SelectTriggerDirective.staticAttributes.includes('aria-label'));
+  assert.ok(classes.CheckboxComponent.staticAttributes.includes('value'));
+});
+
 test('the generated SDK input list matches the SDK sources and holds the settings no kind names', async () => {
   const committed = await readFile(SDK_INPUT_LIST_FILE, 'utf8');
   const { list, docs } = await generatedOf();

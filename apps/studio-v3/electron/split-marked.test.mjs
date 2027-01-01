@@ -128,6 +128,38 @@ test('an SDK part with its own static attribute that differs per place stays', (
   }
 });
 
+const fachOf = (given) => `<article data-component="Fach" class="fach"><h3>Fach</h3>${given}</article>`;
+
+test('link buttons that differ in a static attribute the SDK part does not read are one component', () => {
+  for (const name of ['href', 'title', 'id', 'aria-label']) {
+    const place = (own) => fachOf(`<a et-button ${name}="${own}">Weiter</a>`);
+    const { components, refused, elements } = cut(place('/werkstatt') + place('/lager'));
+    assert.deepEqual(refused, [], name);
+    assert.equal(components.length, 1, name);
+    assert.match(components[0].html, new RegExp(`\\[(?:attr\\.)?${name}\\]="\\w+\\(\\)"`, 'u'));
+    assert.ok(elements[0].html.includes('/werkstatt') && elements[0].html.includes('/lager'), elements[0].html);
+  }
+});
+
+test('a static attribute the SDK part reads and that differs per place stays', () => {
+  const place = (own) => fachOf(`<a et-button tabindex="${own}">Weiter</a>`);
+  const { components, refused } = cut(place('0') + place('-1'));
+  assert.deepEqual(components, []);
+  assert.match(refused[0].reason, /^a tabindex$/u);
+});
+
+test('a known component with a bound label is not used again where the SDK part reads a static one', () => {
+  const bar = (given) => fachOf(`<et-progress-bar${given}></et-progress-bar>`);
+  const first = cut(bar(' [attr.aria-label]="werkstatt()"') + bar(' [attr.aria-label]="lager()"'));
+  assert.deepEqual(first.refused, []);
+  const { components, reused } = splitComponentsOf(
+    { html: pageOf(bar(' aria-label="Eins"')), css: '.fach { padding: 1rem }' },
+    { known: first.components },
+  );
+  assert.deepEqual(reused, []);
+  assert.match(components[0].html, /<et-progress-bar aria-label="Eins">/u);
+});
+
 test('a value written with entities is cut where it is written', () => {
   const ITEM = 'one.art === &quot;saege&quot; &amp;&amp; one.frei';
   const { inside, place } = readAround(
