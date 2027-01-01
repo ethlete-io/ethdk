@@ -1,11 +1,19 @@
-import { createCssSelectorFromNode, CssSelector, SelectorMatcher } from '@angular/compiler';
+import {
+  createCssSelectorFromNode,
+  CssSelector,
+  SelectorMatcher,
+  TmplAstBoundText,
+  TmplAstElement,
+  TmplAstTemplate,
+  TmplAstText,
+} from '@angular/compiler';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SDK_LIB = fileURLToPath(new URL('../../../libs/components/src/lib', import.meta.url));
 
-/** @import { ASTWithSource, TmplAstTemplate } from '@angular/compiler' */
+/** @import { ASTWithSource } from '@angular/compiler' */
 
 const SDK_LIST = fileURLToPath(new URL('./sdk-input-list.json', import.meta.url));
 
@@ -192,6 +200,36 @@ const inputsOf = (classes) => {
 
   return inputs;
 };
+
+const ICON_SLOT = '[etIcon]';
+
+/** The direct children of a node as content projection sees them: control flow blocks and structural templates opened. @param {any[]} nodes @returns {any[]} */
+const projectedOf = (nodes) =>
+  nodes.flatMap((node) => {
+    if (node instanceof TmplAstElement || node instanceof TmplAstText || node instanceof TmplAstBoundText)
+      return [node];
+    if (node instanceof TmplAstTemplate && node.tagName === 'ng-template') return [];
+
+    return projectedOf(node.branches ?? node.groups ?? node.cases ?? node.children ?? []);
+  });
+
+/** The product icon of an SDK host that stands in its icon slot, with what the host needs to keep it where it is written; `null` for a host without such a slot or icon. An icon behind the content moves only into a part that can place it at the end, and a second icon stays. @param {TmplAstElement} element */
+export function sdkIconOf(element) {
+  const classes = [...sdkClassesOn(element)];
+  if (!classes.some(({ slots }) => slots.includes(ICON_SLOT))) return null;
+  const children = projectedOf(element.children);
+  const at = children.findIndex((child) => child instanceof TmplAstElement && child.name === 'studio-icon');
+  const icon = children[at];
+  if (!icon || icon.attributes.some(({ name }) => name === 'ngProjectAs')) return null;
+  const isTrailing =
+    classes.some(({ slots }) => slots.includes('*')) &&
+    children.slice(0, at).some((child) => !(child instanceof TmplAstText) || child.value.trim());
+  if (!isTrailing) return { icon, slot: ICON_SLOT, hostAttribute: null };
+  if (!classes.some(({ inputs }) => inputs['iconAlignment']?.values?.includes('end'))) return null;
+  const isSet = [...element.attributes, ...element.inputs].some(({ name }) => name === 'iconAlignment');
+
+  return { icon, slot: ICON_SLOT, hostAttribute: isSet ? null : 'iconAlignment="end"' };
+}
 
 /** Whether an element or template node of a parsed template is the host of an SDK component or directive. @param {Parameters<typeof createCssSelectorFromNode>[0]} node */
 export function isSdkHost(node) {

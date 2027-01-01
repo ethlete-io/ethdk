@@ -1,6 +1,6 @@
 /* design-utilities stays after utilities, whose `all: revert-layer` in a design frame would cancel the product's
    Tailwind utilities. */
-@layer design-modals, theme, base, components, utilities, design-pictures, design-utilities;
+@layer design-modals, design-icon-size, theme, base, components, utilities, design-pictures, design-utilities;
 
 @import 'tailwindcss' source('../../');
 @import '../styles/reset-colors.css';
@@ -465,19 +465,22 @@ div:where([data-free-body]) {
   }
 }
 
+/* The size of an icon no SDK part sizes. Its layer stays below `base`: the reset there would drop it on a free page. */
+@layer design-icon-size {
+  studio-icon {
+    width: 1.2em;
+    height: 1.2em;
+  }
+}
+
 /* What Studio gives its own tags is a default: any utility or css of the page wins. */
 @layer design-pictures {
   studio-icon {
     display: inline-block;
     flex-shrink: 0;
-    width: var(--studio-icon-size, 1.2em);
-    height: var(--studio-icon-size, 1.2em);
+    width: var(--studio-icon-size, revert-layer);
+    height: var(--studio-icon-size, revert-layer);
     background-color: currentColor;
-  }
-
-  .et-icon-button-icon studio-icon {
-    width: var(--studio-icon-size, var(--et-icon-button-icon-size));
-    height: var(--studio-icon-size, var(--et-icon-button-icon-size));
   }
 
   /* `fit-content` instead of `auto` keeps a flex or grid parent from stretching the logo. */

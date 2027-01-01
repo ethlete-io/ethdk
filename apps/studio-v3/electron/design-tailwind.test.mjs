@@ -110,5 +110,8 @@ test('designTailwindCssOf defines the frame width variable where the design host
 test('the canvas orders the design utilities after its own utilities, whose revert would cancel them', async () => {
   const canvas = await readFile(new URL('../src/canvas/canvas.css', import.meta.url), 'utf8');
 
-  assert.match(canvas, /@layer design-modals, theme, base, components, utilities, design-pictures, design-utilities;/u);
+  assert.match(
+    canvas,
+    /@layer design-modals, design-icon-size, theme, base, components, utilities, design-pictures, design-utilities;/u,
+  );
 });

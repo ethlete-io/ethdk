@@ -11,7 +11,7 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'postcss';
 import ts from 'typescript';
-import { sdkHostOf, sdkPartsOn, sdkStyles } from './electron/sdk-hosts.mjs';
+import { sdkHostOf, sdkIconOf, sdkPartsOn, sdkStyles } from './electron/sdk-hosts.mjs';
 import { dataReadsOf, dataSetIdsIn } from './electron/data-loops.mjs';
 import { isOrderedFile, sourceTextMarkOf } from './electron/source-text-mark.mjs';
 import {
@@ -1010,6 +1010,11 @@ function canvasMarkupOf(content: string, product: string, file: string) {
       }
 
       override visitElement(element: TmplAstElement) {
+        const slotted = sdkIconOf(element);
+        if (slotted) {
+          stamps.push({ element: slotted.icon, text: ` ngProjectAs="${slotted.slot}"` });
+          if (slotted.hostAttribute) stamps.push({ element, text: ` ${slotted.hostAttribute}` });
+        }
         const host = sdkHostOf(element);
         if (host) {
           const directive = sdkPartsOn(element).parts.length ? '' : ' data-sdk-directive';

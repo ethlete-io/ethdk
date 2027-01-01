@@ -14,7 +14,7 @@ const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
 const shotDir = process.env['STUDIO_SHOT_DIR'];
 const FIXTURES = { tischlerei: 'phone' };
 
-const projectOf = async (dir, id, button) => {
+const projectOf = async (dir, id, section) => {
   const design = join(dir, 'project/.ethlete/design');
   const product = join(design, id);
   const source = join(checkedInCase, '.ethlete/design/tomflix');
@@ -22,6 +22,20 @@ const projectOf = async (dir, id, button) => {
   await rm(join(product, 'pages'), { recursive: true });
   for (const shared of ['start', 'assets/fonts'])
     await cp(join(source, shared), join(product, shared), { recursive: true });
+  const start = join(product, 'pages/start');
+  await mkdir(start, { recursive: true });
+  await writeFile(join(start, 'page.json'), '{ "free": true }');
+  await writeFile(join(start, 'page.html'), section);
+  await writeFile(
+    join(start, 'page.css'),
+    'section{padding:32px;min-height:320px}.zeile{display:flex;flex-wrap:wrap;gap:32px}',
+  );
+  await writeFile(join(design, 'config.json'), JSON.stringify({ products: { [id]: { base: '@ethlete/components' } } }));
+
+  return join(dir, 'project');
+};
+
+const iconButtonsOf = (id, button) => {
   const named = button.replace(/name="[^"]*"/u, `name="${FIXTURES[id]}"`);
   const larger = named.replace('<button ', '<button data-larger style="--et-icon-button-size: 8rem" ');
   const onPurpose = [
@@ -29,17 +43,8 @@ const projectOf = async (dir, id, button) => {
     named.replace('<studio-icon ', '<studio-icon class="size-[12px]" '),
   ].join('');
   const trigger = named.replace('<button ', '<button etMenuTrigger ');
-  const start = join(product, 'pages/start');
-  await mkdir(start, { recursive: true });
-  await writeFile(join(start, 'page.json'), '{ "free": true }');
-  await writeFile(
-    join(start, 'page.html'),
-    `<section data-section="werkzeuge" data-name="Werkzeuge"><h2>Werkzeuge</h2><div class="zeile">${named}${larger}<div etMenu>${trigger}<ng-template etMenuSurface><et-menu><a et-menu-item href="#">First</a></et-menu></ng-template></div>${onPurpose}</div></section>`,
-  );
-  await writeFile(join(start, 'page.css'), 'section{padding:32px;height:320px}.zeile{display:flex;gap:32px}');
-  await writeFile(join(design, 'config.json'), JSON.stringify({ products: { [id]: { base: '@ethlete/components' } } }));
 
-  return join(dir, 'project');
+  return `<section data-section="werkzeuge" data-name="Werkzeuge"><h2>Werkzeuge</h2><div class="zeile">${named}${larger}<div etMenu>${trigger}<ng-template etMenuSurface><et-menu><a et-menu-item href="#"><studio-icon name="${FIXTURES[id]}" />First</a></et-menu></ng-template></div>${onPurpose}</div></section>`;
 };
 
 const offsetsOf = (buttons) =>
@@ -67,7 +72,7 @@ for (const id of Object.keys(FIXTURES))
     const [button] = sdkTagsPromptOf().match(/<button et-icon-button [^`]*?<\/button>/u) ?? [];
     assert.ok(button, 'the SDK list shows an icon button');
     const dir = await mkdtemp(join(tmpdir(), 'studio-icon-button-'));
-    const { page } = await launchCanvasApp(t, { dir, project: await projectOf(dir, id, button) });
+    const { page } = await launchCanvasApp(t, { dir, project: await projectOf(dir, id, iconButtonsOf(id, button)) });
     t.after(() => rm(dir, { recursive: true, force: true }));
     const errors = [];
     page.on('console', (message) => {
@@ -114,5 +119,107 @@ for (const id of Object.keys(FIXTURES))
     await page.mouse.click(...(await centre(desktop.locator('button[etmenutrigger]'))));
     await waitFor(async () => (await canvas().locator('et-menu a').count()) === 1, `${id} menu`, 10_000);
     if (shotDir) await page.screenshot({ path: join(shotDir, `${id}-menu.png`) });
+    assert.equal(await canvas().locator('et-menu a .et-menu-item-icon studio-icon').count(), 1, 'the menu item slot');
     assert.deepEqual(errors, []);
+  });
+
+const SLOTTED = {
+  tischlerei: {
+    part: 'Button',
+    html: (icon) => `
+<button et-button type="button" data-probe="start">${icon} Termin anfragen</button>
+<button et-button type="button" data-probe="end" iconAlignment="end">${icon} Termin anfragen</button>
+<button et-button type="button" data-probe="end" variant="outline">Termin anfragen ${icon}</button>
+<button et-button type="button" data-probe="start" variant="outline" iconAlignment="start">Termin anfragen ${icon}</button>
+<button et-text-button type="button" data-probe="start">@if (true) {${icon}} Anrufen</button>
+<button et-button type="button" data-probe="own" variant="tonal"><span class="eigen">${icon}</span> Werkstatt</button>`,
+  },
+  lagerleitstand: {
+    part: 'Badge',
+    html: (icon) => `
+<et-badge data-probe="end">Tor 4 ${icon}</et-badge>
+<et-badge data-probe="start" iconAlignment="start">Tor 4 ${icon}</et-badge>
+<a et-button href="#" data-probe="end">{{ 'Zur Rampe' }} ${icon}</a>
+<button et-fab type="button" data-probe="start">${icon}Palette</button>
+<et-empty-state data-probe="above" heading="Keine Lieferung">${icon}</et-empty-state>
+<et-banner data-probe="start" heading="Tor 4 ist zu">${icon}</et-banner>`,
+  },
+};
+const ICONS = { tischlerei: 'phone', lagerleitstand: 'arrow-right' };
+
+/** Where the icon of each `hosts` element stands beside its text, as seen. */
+const sidesOf = (hosts) =>
+  hosts.evaluateAll((all) =>
+    all.map((host) => {
+      const icon = host.querySelector('studio-icon')?.getBoundingClientRect();
+      const words = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+      let text;
+      while (!text && words.nextNode()) {
+        if (!words.currentNode.data.trim() || !words.currentNode.parentElement.checkVisibility()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(words.currentNode);
+        text = range.getBoundingClientRect();
+      }
+      const side = () => {
+        if (!icon?.width) return 'none';
+        if (host.querySelector('.eigen studio-icon')) return 'own';
+        if (icon.bottom <= text.top) return 'above';
+
+        return icon.left + icon.width / 2 < text.left + text.width / 2 ? 'start' : 'end';
+      };
+
+      return { side: side(), size: host.querySelector('studio-icon')?.offsetWidth };
+    }),
+  );
+
+for (const [id, { part, html }] of Object.entries(SLOTTED))
+  test(`an icon of ${id} stands in the icon place of the SDK part around it`, { timeout: 240_000 }, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studio-icon-slot-'));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const section = `<section data-section="probe" data-name="Probe"><h2>Probe</h2><div class="zeile">${html(`<studio-icon name="${ICONS[id]}" />`)}</div></section>`;
+    const { page } = await launchCanvasApp(t, { dir, project: await projectOf(dir, id, section) });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.getByText('Startseite', { exact: true }).first().click({ timeout: 90_000 });
+    const canvas = () => page.frames().find((frame) => frame.url().includes('canvas.html'));
+    const wanted = [...section.matchAll(/data-probe="(\w+)"/gu)].map(([, side]) => side);
+    const seen = {};
+    for (const device of ['desktop', 'phone']) {
+      const probes = canvas().locator(`[data-frame-id="page:${device}"][data-ready] [data-probe]`);
+      await waitFor(async () => (await probes.count()) === wanted.length, `${id} ${device}`, 60_000);
+      await page.waitForTimeout(1500);
+      seen[device] = await sidesOf(probes);
+      t.diagnostic(`${device} ${JSON.stringify(seen[device])}`);
+    }
+    if (shotDir) await page.screenshot({ path: join(shotDir, `${id}-slots.png`) });
+
+    await page
+      .locator('nav[aria-label="Explorer"] .et-tree-node-label')
+      .filter({ has: page.locator(`[title="${part}"]`) })
+      .first()
+      .click({ timeout: 60_000 });
+    const columns = ['rest', 'iconAlignment=end'];
+    const cellOf = (column) =>
+      canvas()
+        .locator('[data-frame-id^="drawing-"] table:has(th[data-use-column="iconAlignment=end"])')
+        .locator(`td[data-use-column="${column}"]:has(studio-icon)`)
+        .first();
+    for (const column of columns) await cellOf(column).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1500);
+    if (shotDir) await page.screenshot({ path: join(shotDir, `${id}-view.png`) });
+    const view = [];
+    for (const column of columns)
+      view.push(...(await sidesOf(cellOf(column).locator(':scope > :not([data-use-cell-title])'))));
+    t.diagnostic(`view ${JSON.stringify(view)}`);
+
+    for (const device of ['desktop', 'phone'])
+      assert.deepEqual(
+        seen[device].map(({ side }) => side),
+        wanted,
+        device,
+      );
+    assert.deepEqual(
+      view.map(({ side }) => side),
+      ['start', 'end'],
+      'Start and End of Icon alignment in the view of the part',
+    );
   });
