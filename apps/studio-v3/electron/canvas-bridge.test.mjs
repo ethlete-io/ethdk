@@ -153,6 +153,15 @@ test(
       window.ng.getComponent(element).count.update((value) => value + 2);
     });
     await waitFor(async () => (await text('r1:variante-a:desktop', '.zaehler')).includes('2'), 'the counter counts');
+    await page.evaluate(() => {
+      let isRead = false;
+      const stop = window.studioV3.onEvent((event) => {
+        isRead ||= event.type === 'start' && JSON.stringify(event).includes('>a1<');
+        if (!isRead || event.type !== 'stands') return;
+        window.hasEditLanded = true;
+        stop();
+      });
+    });
     const htmlFile = join(roundDir, 'variante-a.html');
     await writeFile(htmlFile, (await readFile(htmlFile, 'utf8')).replace('>a0<', '>a1<'));
     await waitFor(
@@ -202,20 +211,31 @@ test(
 
     const phone = 'r1:variante-a:phone';
     const phoneScroll = root.locator(`[data-frame-scroll="${phone}"]`);
-    await page.evaluate(() => {
+    // Order: HMR shows the edit before the shell has read it, and that read sends content of its own, which may come as late as the zoom.
+    await waitFor(
+      () => page.evaluate(() => window.hasEditLanded),
+      'the shell has read the html edit and kept its state',
+      30_000,
+    );
+    await page.evaluate((phoneId) => {
       const postMessage = MessagePort.prototype.postMessage;
       window.canvasCommands = [];
+      window.hasPhoneHeight = false;
       MessagePort.prototype.postMessage = function (message, ...rest) {
         if (message.kind === 'view' || message.kind === 'content') window.canvasCommands.push(message.kind);
+        if (message.kind === 'content')
+          window.hasPhoneHeight ||= message.content.frames.some(
+            ({ id, contentH }) => id === phoneId && contentH >= 4800,
+          );
 
         return postMessage.call(this, message, ...rest);
       };
       window.restoreCanvasPostMessage = () => (MessagePort.prototype.postMessage = postMessage);
-    });
+    }, phone);
     await root.locator(`${host(phone)} .hoehe`).evaluate((element) => (element.style.height = '4800px'));
     await waitFor(
-      () => page.evaluate(() => window.canvasCommands.includes('content')),
-      'the shell receives the phone height',
+      () => page.evaluate(() => window.hasPhoneHeight),
+      'the shell sends the phone height back to the canvas',
     );
     await page.evaluate(() => window.canvasCommands.splice(0));
     await dragScrollbar(page, { frame: root.locator(`[data-frame-box="${phone}"]`), distance: 100 });
