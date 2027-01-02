@@ -69,7 +69,7 @@ const givenHeightsOf = (targets: readonly HTMLElement[], renderer: AngularRender
   return heights;
 };
 
-/** Where the page under `host`, drawn whole, first shows the component that `attribute` places, and how wide it is there, and how high when only the page says so, with the size of each place there, the first one first; null when it shows none. */
+/** `places` leads with the first one seen, whose size a drawing without a written width takes. */
 export const drawingPlaceIn = (
   host: HTMLElement,
   { attribute, renderer }: { attribute: string; renderer: AngularRenderer },

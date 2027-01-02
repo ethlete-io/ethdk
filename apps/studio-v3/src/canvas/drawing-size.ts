@@ -19,7 +19,6 @@ const writtenBySize = new WeakMap<HTMLElement, Readonly<Record<string, string>>>
 const nearestTo = (width: number, places: readonly SizeAtPlace[]) =>
   places.reduce((best, one) => (Math.abs(one.width - width) < Math.abs(best.width - width) ? one : best));
 
-/** Makes the component that `attribute` places in each drawing of the agent under `host`, in a table the one in every cell, as wide as its place on a page, and as high where only the page gives it a height. With several places each drawing takes the one nearest to the width the agent wrote, without a written width the first. */
 export const sizeByPlaceIn = (
   host: HTMLElement,
   { attribute, place, renderer }: { attribute: string; place: PlaceSize | undefined; renderer: AngularRenderer },

@@ -109,7 +109,6 @@ type SdkPartRenderInput = Pick<RoundRenderInput, 'state'> & {
   /** `attribute` places an own component, whose tables are drawn the same way. */
   sdkPart: NonNullable<StartPage['sdkParts']>[number] & {
     attribute?: string;
-    /** The place on a page the component takes its size from, as on the canvas. */
     place?: PlaceSize;
     pairs?: Readonly<Record<string, readonly TriedPair[]>>;
     /** Measuring what each state changes takes long, so only the picture that is read for it asks for it. */

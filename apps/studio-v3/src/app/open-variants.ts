@@ -34,7 +34,6 @@ const rowOf = (round: OpenRound, name?: string): Row => ({
 export const openPageRoundOf = (pages: readonly PageEntry[], pageId: string) =>
   pages.find(({ id }) => id === pageId)?.openRounds?.find(({ kind }) => kind === 'page') ?? null;
 
-/** What a link of the prototype says about a page whose variants wait for a pick. */
 export const pageRoundOfferOf = (pages: readonly PageEntry[], pageId: string) => {
   const round = openPageRoundOf(pages, pageId);
   const name = pages.find(({ id }) => id === pageId)?.name;

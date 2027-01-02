@@ -1268,7 +1268,6 @@ export class StudioShellComponent {
   });
   private isSizedByPlace = computed(() => !!this.alonePart()?.drawings?.some((one) => one.isSizedByPlace));
   private placeSizes = signal<Readonly<Record<string, DrawingPlace>>>({});
-  /** The place last measured for the open component, whose size the canvas gives its drawings. */
   private placeSize = computed(() => {
     const id = this.aloneComponent()?.id;
 

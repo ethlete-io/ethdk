@@ -5,7 +5,6 @@ import { parsedOnce } from './parsed-once.mjs';
 
 const PX_WIDTH = /(?:^|;)\s*width:\s*([\d.]+)px/u;
 
-/** The elements from the top of the drawing `html` the agent made to the component in it; null for one that has no size to take from a place: it holds the component more than once or in a block, or names the screen it is seen on. */
 const placedWayIn = (html, attribute) => {
   const { nodes } = parsedOnce(html, 'drawing.html');
   const [own, ...others] = elementsWith(nodes, attribute);
@@ -33,7 +32,6 @@ const writtenOf = (html, { name, value, sourceSpan }) => {
   return html.slice(sourceSpan.start.offset, sourceSpan.end.offset).trim();
 };
 
-/** The drawing `html` without its name and the widths around the component, whatever the order of the attributes. */
 const contentOf = (html, way) => {
   const parts = [];
   let from = 0;
@@ -48,7 +46,6 @@ const contentOf = (html, way) => {
   return JSON.stringify([...parts, html.slice(from).trim()]);
 };
 
-/** Those of the drawings `drawn` whose component takes the size of its place. Drawings alike in all but their width are about that width and keep it. */
 export const sizedByPlaceIn = (drawn, attribute) => {
   const placed = drawn.flatMap((one) => {
     const way = placedWayIn(one.html, attribute);

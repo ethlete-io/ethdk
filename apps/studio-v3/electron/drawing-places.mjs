@@ -19,7 +19,6 @@ export const placeStandOf = (folder) => {
   return hash.digest('hex').slice(0, 16);
 };
 
-/** The place `{ page, device, width, path, stand }` the own drawing of `component` in the product `folder` is made from, with the drawings last `drawn` from it, and the place `size` the drawings of the agent take their size from; undefined before one is measured. Held in memory only. */
 export const drawingPlaceOf = (folder, component) => products.get(folder)?.get(component);
 
 export const holdDrawingPlace = (folder, component, place, { isSizeOnly = false } = {}) => {

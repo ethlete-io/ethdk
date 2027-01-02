@@ -85,7 +85,6 @@ const cellsOf = (shot) => (shot?.sections ?? []).filter(({ column }) => column !
 
 const takesPlaceOf = (part) => part.drawings.some(({ isSizedByPlace }) => isSizedByPlace);
 
-/** The place the drawings of `part` take their size from; undefined when they take none or it is not measured for `stand`. */
 const placeSizeOf = (folder, part, stand) => {
   const place = takesPlaceOf(part) ? drawingPlaceOf(folder, part.id.slice(OWN_PART.length))?.size : undefined;
   if (!place || place.stand !== stand) return undefined;
@@ -1026,7 +1025,6 @@ export const sdkAlikeOf = ({
 
     return held?.pairs && held.key === pictureKeyOf(folder, part) ? held.pairs : null;
   };
-  /** Starts on what waited for the place of a component in the product `folder`. */
   const placeKnown = (folder) => {
     const run = runs.get(folder);
 
