@@ -48,6 +48,34 @@ const shownIn = (canvas, { checkOpacity = false } = {}) =>
               ? [...new Set(stackedRows.flatMap((titles) => titles.map(({ state }) => state)))]
               : [...table.querySelectorAll('th[scope="col"]')].filter(visible).map((one) => one.textContent);
             const rows = stackedRows ? stackedRows.map(([first]) => first.row) : titlesIn('th[scope="row"]');
+            const colorsIn = (cell) =>
+              [...cell.querySelectorAll('[data-use]')]
+                .filter(visible)
+                .map((one) => getComputedStyle(one).backgroundColor);
+            const cellsByRow = () => {
+              if (stackedRows)
+                return [...table.rows]
+                  .filter((row) => row.hasAttribute('data-use-line') && visible(row))
+                  .map((row) =>
+                    [...row.querySelectorAll(':scope > td > [data-use-cell-title]')].filter(visible).map((title) => ({
+                      state: title.textContent.slice(title.textContent.lastIndexOf(' · ') + 3),
+                      colors: colorsIn(title.parentElement),
+                    })),
+                  )
+                  .filter((cells) => cells.length);
+              const heads = [...table.querySelectorAll('th[scope="col"]')];
+
+              return [...table.rows]
+                .filter((row) => row.querySelector(':scope > th[scope="row"]'))
+                .map((row) =>
+                  [...row.querySelectorAll(':scope > td')]
+                    .map((cell) => ({
+                      state: heads.find((head) => head.cellIndex === cell.cellIndex)?.textContent,
+                      colors: colorsIn(cell),
+                    }))
+                    .filter(({ colors }) => colors.length),
+                );
+            };
 
             return {
               error,
@@ -56,10 +84,7 @@ const shownIn = (canvas, { checkOpacity = false } = {}) =>
               colors: [...table.querySelectorAll('[data-use]')]
                 .filter(visible)
                 .map((one) => getComputedStyle(one).backgroundColor),
-              ...(checkOpacity &&
-                stackedRows && {
-                  statesByRow: stackedRows.map((titles) => titles.map(({ state }) => state)),
-                }),
+              ...(checkOpacity && { cells: cellsByRow() }),
             };
           }),
       checkOpacity,
@@ -895,6 +920,8 @@ for (const [name, { part, files, field, choice, start, rows, look }] of Object.e
     },
   );
 
+const STATES_WITH_A_LOOK = ['Hover', 'Focus', 'Active'];
+
 const STATES_KEPT = {
   shop: {
     part: 'Knopf',
@@ -942,31 +969,61 @@ for (const [name, { part, files, columns, rowCount, looks, field }] of Object.en
     { timeout: 300_000 },
     async (t) => {
       const { page, canvas, pick, shot } = await openProduct(t, files);
-      const keepsLooks = async (when) => {
+      const atRest = columns.filter((column) => !STATES_WITH_A_LOOK.includes(column));
+      const holdsAll = (row) =>
+        isDeepStrictEqual(
+          row.map(({ state }) => state),
+          columns,
+        ) &&
+        isDeepStrictEqual(
+          row.filter(({ state }) => STATES_WITH_A_LOOK.includes(state)).map(({ colors }) => colors),
+          looks.map((look) => [look]),
+        );
+      const holdsNone = (row) =>
+        isDeepStrictEqual(
+          row.map(({ state }) => state),
+          atRest,
+        );
+      const keepsLooks = async (when, start) => {
         let last = null;
         const isWhole = async () => {
           last = await shownIn(canvas, { checkOpacity: true });
           const [table] = last;
           if (!isDeepStrictEqual(table?.columns, columns)) return false;
-          const count = columns.length;
+          const [first, ...others] = table.cells;
 
           return (
             table.rows.length === rowCount &&
-            (table.statesByRow?.every((states) => isDeepStrictEqual(states, columns)) ?? true) &&
-            table.colors.length === count * rowCount &&
-            Array.from({ length: rowCount }, (_, row) => table.colors.slice(row * count + 1, row * count + 4)).every(
-              (row) => isDeepStrictEqual(row, looks),
-            )
+            table.cells.length === rowCount &&
+            holdsAll(first) &&
+            others.every((row) => holdsAll(row) || holdsNone(row)) &&
+            (!start || isDeepStrictEqual({ rows: table.rows, cells: table.cells }, start))
           );
         };
         await waitFor(isWhole, 'the looks', 15_000).catch(() => undefined);
         await page.waitForTimeout(1500);
         const isKept = await isWhole();
         await shot(`input-tables-states-${name}-${when}`);
-        assert.ok(isKept, `${when}: ${JSON.stringify(last)}`);
+        assert.ok(isKept, `${when}: ${JSON.stringify({ start, last })}`);
+
+        return { rows: last[0].rows, cells: last[0].cells };
+      };
+      const keepsLooksWhileTried = async (opening, start) => {
+        await page.locator(`[data-input-field="${field}"] input`).click();
+        await page.keyboard.press('Control+A');
+        await page.keyboard.type('Ausprobiert', { delay: 20 });
+        await waitFor(
+          async () =>
+            (await canvas().locator('[data-drawing]').allTextContents()).some((one) => one.includes('Ausprobiert')),
+          'the tried value',
+          30_000,
+        );
+        await keepsLooks(`${opening}-tried`, start);
+        await page.getByRole('button', { name: 'Zurücksetzen' }).click();
+        await keepsLooks(`${opening}-reset`, start);
       };
       await pick(part);
-      await keepsLooks('opened');
+      const opened = await keepsLooks('opened');
       if (name === 'verein') {
         const sizes = await canvas()
           .locator('[data-frame-box*="-use-inputs-"] [data-use-table]')
@@ -990,25 +1047,15 @@ for (const [name, { part, files, columns, rowCount, looks, field }] of Object.en
         assert.ok(sizes.grid * 0.5 > sizes.room, 'the horizontal table needs less than half scale');
         assert.ok(sizes.stacked, 'the table opens stacked');
       }
-      await page.locator(`[data-input-field="${field}"] input`).click();
-      await page.keyboard.press('Control+A');
-      await page.keyboard.type('Ausprobiert', { delay: 20 });
-      await waitFor(
-        async () =>
-          (await canvas().locator('[data-drawing]').allTextContents()).some((one) => one.includes('Ausprobiert')),
-        'the tried value',
-        30_000,
-      );
-      await keepsLooks('tried');
-      await page.getByRole('button', { name: 'Zurücksetzen' }).click();
-      await keepsLooks('reset');
+      await keepsLooksWhileTried('opened', opened);
       for (const time of [1, 2, 3]) {
         await page.locator('et-tree[aria-label="Seiten"] .et-tree-node-label').first().click();
         await waitFor(async () => !(await shownIn(canvas)).some(({ rows }) => rows.length), 'the page', 30_000).catch(
           () => undefined,
         );
         await pick(part);
-        await keepsLooks(`again-${time}`);
+        const again = await keepsLooks(`again-${time}`);
+        if (time === 3) await keepsLooksWhileTried('again-3', again);
       }
     },
   );
