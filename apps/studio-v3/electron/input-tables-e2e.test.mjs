@@ -716,6 +716,25 @@ const MOVED = {
   },
 };
 
+const drawingSizesOf = (canvas, id) => ({
+  watchSizes: () =>
+    canvas().evaluate((component) => {
+      const seen = (globalThis.sizesSeen = []);
+      const look = () => {
+        if (globalThis.sizesSeen !== seen) return;
+        const sizes = [...document.querySelectorAll(`[data-frame-box^="drawing-${component}-"] [data-ready]`)]
+          .flatMap((frame) => [...frame.querySelectorAll(`[studio-component-${component}]`)])
+          .filter((one) => one.checkVisibility({ checkOpacity: true, visibilityProperty: true }))
+          .map((one) => [one.offsetWidth, one.textContent.trim(), one.offsetHeight]);
+        const now = JSON.stringify(sizes);
+        if (sizes.length && now !== seen.at(-1)) seen.push(now);
+        requestAnimationFrame(look);
+      };
+      look();
+    }, id),
+  sizesSeen: async () => (await canvas().evaluate(() => globalThis.sizesSeen)).map((one) => JSON.parse(one)),
+});
+
 for (const [name, { id, tag, section, files, edit, widths }] of Object.entries(MOVED))
   test(
     `${name}: a drawing of the agent follows the size of its place, and the one before never comes back`,
@@ -752,22 +771,7 @@ for (const [name, { id, tag, section, files, edit, widths }] of Object.entries(M
         globalThis.statesSeen = 0;
         window.studioV3.onEvent(({ type }) => (globalThis.statesSeen += type === 'start' ? 1 : 0));
       });
-      const watchSizes = () =>
-        canvas().evaluate((component) => {
-          const seen = (globalThis.sizesSeen = []);
-          const look = () => {
-            if (globalThis.sizesSeen !== seen) return;
-            const sizes = [...document.querySelectorAll(`[data-frame-box^="drawing-${component}-"] [data-ready]`)]
-              .flatMap((frame) => [...frame.querySelectorAll(`[studio-component-${component}]`)])
-              .filter((one) => one.checkVisibility({ checkOpacity: true, visibilityProperty: true }))
-              .map((one) => [one.offsetWidth, one.textContent.trim()]);
-            const now = JSON.stringify(sizes);
-            if (sizes.length && now !== seen.at(-1)) seen.push(now);
-            requestAnimationFrame(look);
-          };
-          look();
-        }, id);
-      const sizesSeen = async () => (await canvas().evaluate(() => globalThis.sizesSeen)).map((one) => JSON.parse(one));
+      const { watchSizes, sizesSeen } = drawingSizesOf(canvas, id);
       const shownAt = async (width, { what, from = width, texts = ['Ein anderer Text', 'Noch einer'] }) => {
         let seen = [];
         await waitFor(
@@ -833,6 +837,111 @@ for (const [name, { id, tag, section, files, edit, widths }] of Object.entries(M
       await watchSizes();
       await send('Zeichne noch einen Zustand');
       await shownAt(after, { what: 'drawn anew', texts: ['Ein anderer Text', 'Noch einer', 'Ein dritter'] });
+    },
+  );
+
+const WRITTEN_ANEW = {
+  shop: { secondEdit: ['420px', '480px'], secondWidth: 480, padding: ['20px', '44px'] },
+  verein: { secondEdit: ['700px', '640px'], secondWidth: 440, padding: ['12px 30px', '30px 30px'] },
+};
+
+for (const [name, { id, tag, section, files, edit, widths }] of Object.entries(MOVED))
+  test(
+    `${name}: what the agent writes anew with the component open stands at once in the size of its place`,
+    { timeout: 400_000 },
+    async (t) => {
+      const { secondEdit, secondWidth, padding } = WRITTEN_ANEW[name];
+      const drawings = `components/${id}/${id}.drawings.html`;
+      const source = `elements/${section}/${section}`;
+      const part = `components/${id}/${id}`;
+      const placeEdited = (round, change) => ({
+        [`pages/start/${section}-round-${round}/a.html`]: files[`${source}.html`].replace(...change),
+        [`pages/start/${section}-round-${round}/a.css`]: files[`${source}.css`].replace(...change),
+        [`pages/start/${section}-round-${round}/a.json`]: JSON.stringify({
+          name: `Platz ${round}`,
+          why: 'Weil.',
+          direct: true,
+        }),
+      });
+      const drawn = (first, second) =>
+        drawnAlone(id, tag)
+          .replace('130px', '210px')
+          .replace('90px', '70px')
+          .replace('Ein anderer Text', first)
+          .replace('Noch einer', second);
+      const partWritten = (round, change) => ({
+        [`${part}-round-${round}/a.html`]: files[`${part}.html`],
+        [`${part}-round-${round}/a.css`]: files[`${part}.css`].replace(...change),
+        [`${part}-round-${round}/a.json`]: JSON.stringify({ name: `Form ${round}`, why: 'Weil.', direct: true }),
+      });
+      const agent = await toldAgent([
+        { when: 'Platz eins', say: 'Fertig.', files: placeEdited(1, edit) },
+        { when: 'Platz zwei', say: 'Fertig.', files: placeEdited(2, secondEdit) },
+        { when: 'Zustände neu', say: 'Gezeichnet.', files: { [drawings]: drawn('Neu eins', 'Neu zwei') } },
+        { when: 'Komponente neu', say: 'Fertig.', files: partWritten(1, padding) },
+        {
+          when: 'Beides neu',
+          say: 'Fertig.',
+          files: { ...partWritten(2, [padding[0], '2px']), [drawings]: drawn('Beides eins', 'Beides zwei') },
+        },
+      ]);
+      t.after(agent.clear);
+      const { page, canvas, pick, shot } = await openProduct(t, { ...files, [drawings]: drawnAlone(id, tag) });
+      const { watchSizes, sizesSeen } = drawingSizesOf(canvas, id);
+      let before = null;
+      const shows = async (what, { texts, width, isGrown = null }) => {
+        let seen = [];
+        await waitFor(
+          async () => {
+            seen = await sizesSeen();
+            const now = seen.at(-1) ?? [];
+
+            return (
+              texts.every((text) => now.some((one) => one[1] === text && one[0] === width)) &&
+              (isGrown === null || now.every((one) => (isGrown ? one[2] > before[1] : one[2] < before[1])))
+            );
+          },
+          what,
+          60_000,
+        ).catch(() => assert.fail(`${what}: ${JSON.stringify(seen)}`));
+        await new Promise((done) => setTimeout(done, 2000));
+        const all = await sizesSeen();
+        const changesOf = (lookOf) => all.map(lookOf).filter((one, at, looks) => one !== looks[at - 1]);
+        const last = all.at(-1)[0];
+        const after = [last[0], last[2]];
+        const from = before ?? after;
+        assert.deepEqual(
+          changesOf((sizes) => [...new Set(sizes.map((one) => one[0]))].join('+')),
+          [...new Set([from[0], after[0]])].map(String),
+          `${what}: all drawings change their width at once`,
+        );
+        for (const at of texts.keys())
+          assert.deepEqual(
+            changesOf((sizes) => `${sizes[at]?.[0]}x${sizes[at]?.[2]}`),
+            [...new Set([from.join('x'), after.join('x')])],
+            `${what}: drawing ${at} goes from its size to the next`,
+          );
+        before = after;
+        await shot(`input-tables-anew-${name}-${what.replaceAll(' ', '-')}`);
+      };
+      const answers = async (wish, expected) => {
+        await watchSizes();
+        const input = page.getByLabel('Nachricht an den Agent');
+        await input.fill(wish);
+        await input.press('Enter');
+        await shows(wish, expected);
+      };
+      const texts = ['Ein anderer Text', 'Noch einer'];
+      const newTexts = ['Neu eins', 'Neu zwei'];
+
+      await watchSizes();
+      await pick(id);
+      await shows('opened', { texts, width: widths[0] });
+      await answers('Platz eins', { texts, width: widths[1] });
+      await answers('Platz zwei', { texts, width: secondWidth });
+      await answers('Zustände neu', { texts: newTexts, width: secondWidth });
+      await answers('Komponente neu', { texts: newTexts, width: secondWidth, isGrown: true });
+      await answers('Beides neu', { texts: ['Beides eins', 'Beides zwei'], width: secondWidth, isGrown: false });
     },
   );
 
