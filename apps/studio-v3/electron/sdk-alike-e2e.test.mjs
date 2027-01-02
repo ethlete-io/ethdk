@@ -253,9 +253,11 @@ const LABELLED = NARROW.replace('<et-select ', '<et-label>Holz</et-label><et-sel
 const logRowsIn = () => {
   const log = (globalThis.rowsSeen = []);
   const read = () => {
-    const rows = [...document.querySelectorAll('[data-drawing] [data-use-row], [data-drawing] td[data-use-column]')]
+    const rows = [
+      ...document.querySelectorAll('[data-drawing] :is([data-use-row], th[data-use-column], [data-use-line])'),
+    ]
       .filter((one) => one.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
-      .map(({ dataset }) => dataset.useRow ?? dataset.useColumn);
+      .map(({ dataset }) => dataset.useRow ?? dataset.useColumn ?? dataset.useLine);
     const seen = JSON.stringify([...new Set(rows)]);
     if (rows.length && seen !== log.at(-1)) log.push(seen);
     requestAnimationFrame(read);
