@@ -355,7 +355,7 @@ const missingSetErrorOf = ({ member, id, place }) =>
 
 const WRITE_ATTEMPTS = 5;
 
-/** Writes the Studio-owned head of `<dir>/<files.source>` (see `freeDesignFilesOf`) from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content). A loop may read a member of `passed`, which the class gets from its place on the page; a variant it cannot read or keep comes back as `error`. */
+/** Writes the Studio-owned head of `<dir>/<files.source>` (see `freeDesignFilesOf`) from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content). A loop may read a member of `passed`, which the class gets from its place on the page; a variant it cannot read or keep comes back as `error`, and one whose source is empty as `isBeingWritten`, its file untouched. */
 export function scaffoldDesignComponent(
   dir,
   names,
@@ -394,6 +394,15 @@ export function scaffoldDesignComponent(
       const existing = lstatSync(target, { throwIfNoEntry: false });
       if (existing?.isSymbolicLink()) return { error: `${SOURCE} ist ein Symlink`, written: false };
       const source = existing ? readFileSync(target, 'utf8') : null;
+      // Order: a writer empties the file first, so a class written into it now would take the place of theirs.
+      if (body === null && source?.trim() === '') {
+        return {
+          imports: read.imports,
+          unknownElements: read.unknownElements,
+          written: false,
+          isBeingWritten: true,
+        };
+      }
       const missing = root
         ? missingSetsIn(reads.foreign, body ?? source).filter(({ member }) => !passed.includes(member))
         : [];
@@ -407,25 +416,21 @@ export function scaffoldDesignComponent(
             missingSets: missing.map(({ id }) => ({ id, place: setPlaceOf(id) })),
           }
         : {};
-      // Order: a writer empties the file first, so a class written into it now would take the place of theirs.
-      const isBeingWritten = body === null && source?.trim() === '';
-      const next = isBeingWritten
-        ? null
-        : designSourceOnce({
-            ...designClassOf(names),
-            ...(selector ? { selector, isBaustein: true } : {}),
-            bausteine: inFixedOrder(read.used ?? []).map((baustein) => ({
-              className: baustein.className,
-              from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
-            })),
-            imports: read.imports,
-            source: body ?? source,
-            files,
-            studioImports: read.studioImports,
-            styled: Boolean(style),
-            isCheckedWithPage,
-            dataSets,
-          });
+      const next = designSourceOnce({
+        ...designClassOf(names),
+        ...(selector ? { selector, isBaustein: true } : {}),
+        bausteine: inFixedOrder(read.used ?? []).map((baustein) => ({
+          className: baustein.className,
+          from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
+        })),
+        imports: read.imports,
+        source: body ?? source,
+        files,
+        studioImports: read.studioImports,
+        styled: Boolean(style),
+        isCheckedWithPage,
+        dataSets,
+      });
       if (next === null)
         return { error: `${SOURCE} enthält keine Klasse, ihr Inhalt bleibt unverändert`, written: false };
       if (next === source)

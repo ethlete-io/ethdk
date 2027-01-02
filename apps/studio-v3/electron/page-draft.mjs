@@ -136,8 +136,10 @@ export const withClassHead = async (files, { copy, dir, id, pageId = null }) => 
     // Reading the state writes the class of an alternative, so it comes before that class is read.
     if (isSection && (await isAlternativeRefused(root, { dir, id, pageId }))) return null;
     const names = [basename(copy), basename(dirname(dir)), basename(dir), id];
-    if (!isSection && scaffoldDesignComponent(join(root, dir), names, { root, files: freeDesignFilesOf(id) }).error)
-      return null;
+    const head = isSection
+      ? null
+      : scaffoldDesignComponent(join(root, dir), names, { root, files: freeDesignFilesOf(id) });
+    if (head?.error || head?.isBeingWritten) return null;
     const written = await readFile(join(root, source), 'utf8');
     if (await readsAhead(String(files.get(html)), written)) return null;
     if (!isSection && (await isRefused(root, { dir, id }))) return null;

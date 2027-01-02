@@ -680,12 +680,20 @@ test(
     const unfenced = await readFile(fenceFile, 'utf8');
     const hasLeft = async () => (await root.locator('[data-frame-box="r1:variante-a:desktop"]').count()) === 0;
     await writeFile(fenceFile, '');
-    await waitFor(hasLeft, 'a variant whose class file is empty while it is written leaves the choice', 30_000);
+    await page.waitForTimeout(2500);
+    assert.deepEqual(
+      [
+        (await text('r1:variante-a:desktop', '.etikett')).trim(),
+        await root.locator('[data-design-error="r1:variante-a:desktop"]').count(),
+      ],
+      ['Etikett 8', 0],
+      'a variant whose class file is empty while it is written keeps its last picture',
+    );
     assert.equal(await readFile(fenceFile, 'utf8'), '', 'Studio writes no class into a file that is being written');
-    await writeFile(fenceFile, unfenced);
+    await writeFile(fenceFile, unfenced.replace("'Etikett 8'", "'Etikett 9'"));
     await waitFor(
-      async () => (await text('r1:variante-a:desktop', '.etikett')).trim() === 'Etikett 8',
-      'the variant comes back with the class that was written',
+      async () => (await text('r1:variante-a:desktop', '.etikett')).trim() === 'Etikett 9',
+      'the variant draws the class that was written',
       30_000,
     );
     await writeFile(

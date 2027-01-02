@@ -147,7 +147,7 @@ test('a source that is empty while it is being written stays untouched, and the 
   for (const emptied of ['', '\n']) {
     writeFileSync(file, emptied);
     const read = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
-    assert.match(read.error, /keine Klasse/u);
+    assert.deepEqual([read.error, read.written, read.isBeingWritten], [undefined, false, true]);
     assert.equal(readFileSync(file, 'utf8'), emptied);
   }
   writeFileSync(file, 'export class Seite {\n  a = 1;\n}\n');

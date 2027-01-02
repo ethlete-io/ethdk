@@ -113,6 +113,18 @@ test('an alternative names the errors of its template and of its class together'
   assert.match(refusals.join('\n'), /"window" ist im Design-Code nicht erlaubt/u);
 });
 
+test('an alternative whose class file is empty while it is written has no error, and the file stays empty', async (t) => {
+  const { round, read } = await productOf(t, page);
+  await read();
+  const file = join(round, 'a.component.ts');
+  const generated = join(round, 'a.page.component.ts');
+  const before = await readFile(generated, 'utf8');
+  await writeFile(file, '');
+  assert.equal((await read()).alternative.component.error, undefined);
+  assert.equal(await readFile(file, 'utf8'), '');
+  assert.equal(await readFile(generated, 'utf8'), before);
+});
+
 test('the generated files pass the fence and stay byte for byte on a second read', async (t) => {
   const { round, read } = await productOf(t, page);
   await read();

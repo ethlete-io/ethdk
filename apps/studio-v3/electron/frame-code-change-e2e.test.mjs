@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { waitFor } from './fixtures/canvas-app.mjs';
@@ -71,10 +71,19 @@ test('a page stays drawn while its code is written anew', { timeout: 300_000 }, 
   assert.deepEqual(
     await change('emptied', [[PAGE, '']]),
     ['page'],
-    'Studio fills the emptied file with an empty class',
+    'a page whose class file is empty keeps its last picture',
   );
+  assert.equal(await readFile(join(product, PAGE), 'utf8'), '', 'Studio writes nothing into the emptied file');
   assert.ok(await box.locator('[data-ready]').count(), 'no frame waits for an emptied file');
   assert.deepEqual(await change('filled', [[PAGE, pageCode('Vier')]], 'Vier'), ['page']);
+  for (const [name, path] of [
+    ['element', elementCode],
+    ['component', componentCode],
+  ]) {
+    assert.deepEqual(await change(`${name}-emptied`, [[path, '']]), ['page'], `an empty ${name} class`);
+    assert.equal(await readFile(join(product, path), 'utf8'), '', `Studio writes nothing into the ${name} class`);
+    assert.deepEqual(await change(`${name}-filled`, [[path, withMember(path)]]), ['page'], `a filled ${name} class`);
+  }
 
   const headless = await change('no-head', [[PAGE, 'export class Offen']]);
   assert.match(

@@ -278,7 +278,7 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
   const plainHtml = isPlain
     ? pageHtml.slice(target.startSourceSpan.end.offset, target.endSourceSpan.start.offset)
     : null;
-  const { errors, declarations } = sectionContractOf({
+  const contract = {
     page: {
       html: aroundHtml,
       ...(isPlain ? { before: pageHtml } : {}),
@@ -294,7 +294,8 @@ export function scaffoldSectionPreview({ folder, product, pageId, roundDir, page
       htmls: [aroundHtml, ...around.map(htmlOf)],
       css: [...(isPlain ? [] : [page.free.css]), ...around.map(cssOf)],
     },
-  });
+  };
+  const { errors, declarations } = own.isBeingWritten ? { errors: [], declarations: [] } : sectionContractOf(contract);
   if (declarations.length) {
     writeIfUnchanged(join(dir, files.source), source, withDeclarationsOf(source, className, declarations));
     scaffold();
@@ -516,7 +517,7 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
   const errors = new Set();
   const first = readFileSync(join(dir, files.source), 'utf8');
   let source = first;
-  for (const { place, index } of uses) {
+  for (const { place, index } of own.isBeingWritten ? [] : uses) {
     const contract = sectionContractOf({
       page: place,
       attribute: current.attribute,
@@ -528,7 +529,7 @@ export function scaffoldComponentPreview({ folder, product, pageId, roundDir, pa
     for (const error of contract.errors) errors.add(error);
     if (contract.declarations.length) source = withDeclarationsOf(source, className, contract.declarations);
   }
-  source = withCarriedLookOf(source, className, currentFiles);
+  if (!own.isBeingWritten) source = withCarriedLookOf(source, className, currentFiles);
   if (source !== first) {
     writeIfUnchanged(join(dir, files.source), first, source);
     scaffold();

@@ -112,6 +112,11 @@ test('a round without a class file has the look of the component', async (t) => 
   assert.deepEqual(hostLookOf(await pick()), plain(CURRENT));
 });
 
+test('a class file that is empty while it is written gets no look and no class', async (t) => {
+  const { preview } = await opened(t, PICKS[0], { source: '' });
+  assert.equal(await preview(), '');
+});
+
 test('a round without a host class keeps each look a place can name', async (t) => {
   const look = { input: 'aussehen', looks: [{ classes: CURRENT }, { word: 'aussehen-2', classes: DRAWN }] };
   const { preview, pick } = await opened(t, PICKS[1], {
