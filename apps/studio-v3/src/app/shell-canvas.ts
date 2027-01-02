@@ -236,7 +236,6 @@ type LayoutInput = Readonly<{
   } | null;
   aloneFrames: () => ComponentFrames | null;
   measureFrame: () => MeasureFrame | null;
-  /** Whether the drawings are drawn unseen beside the measured page. */
   isMeasuredBeside?: () => boolean;
   placelessFrame: () => MeasureFrame | null;
   repeatedErrors: () => ReturnType<typeof repeatedErrorsOf>;
