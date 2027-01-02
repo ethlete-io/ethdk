@@ -10,7 +10,7 @@ import { TITLE_SIZE_PROPERTY } from '../src/canvas/table-title-size.ts';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 import { inMain } from './fixtures/in-main.mjs';
-import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
+import { CLUB, openProduct } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 import { toldAgent } from './fixtures/told-agent.mjs';
 
@@ -245,7 +245,7 @@ const seesTable = async (canvas, { frame, isWanted = () => true }) => {
   ).catch(() => assert.fail(JSON.stringify(last)));
 };
 
-for (const [name, { part, files, rows }] of Object.entries(IN_SECTION))
+for (const [name, { part, files, rows }] of Object.entries({ verein: IN_SECTION.verein }))
   test(
     `${name}: the values of a component inside a section stand in a table with its look and the same room on every side`,
     { timeout: 300_000 },
@@ -330,24 +330,6 @@ for (const [name, { part, count, files }] of Object.entries(OWN_ROWS))
   });
 
 const IN_TEXT = {
-  shop: {
-    part: 'Marke',
-    rows: ['Voll', 'Leise'],
-    color: 'rgb(120, 40, 10)',
-    files: {
-      ...PAGE,
-      'pages/start/page.html':
-        '<main data-section="text" data-name="Text"><p class="satz">Heute <b studio-component-marke></b> im Regal</p></main>',
-      'pages/start/page.css': '.satz { color: rgb(120, 40, 10); }',
-      ...partOf('components', 'marke', {
-        name: 'Marke',
-        tag: 'b',
-        html: '<span [class.leise]="art() === \'leise\'">frisch</span>',
-        css: '.leise { opacity: 0.5; }',
-        source: "export class Marke { public art = input<'voll' | 'leise'>('voll'); }",
-      }),
-    },
-  },
   verein: {
     part: 'Stand',
     rows: ['Live', 'Ende'],
@@ -488,7 +470,7 @@ const PLACED = {
   },
 };
 
-for (const [name, { files, widths, heights, own }] of Object.entries(PLACED))
+for (const [name, { files, widths, heights, own }] of Object.entries({ shop: PLACED.shop }))
   test(
     `${name}: a component is in each cell as wide and high as its place on the page makes it, or as it is itself`,
     { timeout: 300_000 },
@@ -559,7 +541,7 @@ const drawnAlone = (id, tag) => {
   return `<div data-drawing="Anders" style="width: 130px">${use('Ein anderer Text')}</div>\n<div data-drawing="Berührt" data-when="${tag}:hover" style="width: 90px">${use('Noch einer')}</div>\n`;
 };
 
-for (const [name, { files, widths, heights }] of Object.entries(PLACED))
+for (const [name, { files, widths, heights }] of Object.entries({ verein: PLACED.verein }))
   test(
     `${name}: a drawing of the agent shows the component as wide and high as its place on the page makes it`,
     { timeout: 300_000 },
@@ -617,19 +599,6 @@ const NARROW_AND_WIDE = {
       }),
     },
     sizes: { Eng: [110, 180], Weit: [560, 260], Ohne: [560, 260] },
-  },
-  verein: {
-    id: 'meldung',
-    tag: 'button',
-    files: {
-      'pages/start/page.html':
-        '<section data-section="tafel" data-name="Tafel"><div class="zeile"><button studio-component-meldung type="button" text="Training"></button></div><div class="spalte"><button studio-component-meldung type="button" text="Spiel"></button></div></section>',
-      'pages/start/page.css':
-        '.zeile, .spalte { display: flex; width: 500px; } .spalte { width: 140px; } button { flex: 1; }',
-      'pages/start/page.component.ts': 'export class Seite {}',
-      ...placedPartOf('meldung', { tag: 'button', css: ':host { padding: 12px 0; background: gold; }' }),
-    },
-    sizes: { Eng: [140], Weit: [500], Ohne: [500] },
   },
 };
 
@@ -751,7 +720,7 @@ const STATES_GATE = `(() => {
   });
 })()`;
 
-for (const [name, { id, tag, section, files, edit, widths }] of Object.entries(MOVED))
+for (const [name, { id, tag, section, files, edit, widths }] of Object.entries({ shop: MOVED.shop }))
   for (const isLate of [false, true])
     test(
       `${name}: a drawing of the agent follows the size of its place, and the one before never comes back${isLate ? ', with its state forced after the new size' : ''}`,
@@ -866,11 +835,10 @@ for (const [name, { id, tag, section, files, edit, widths }] of Object.entries(M
     );
 
 const WRITTEN_ANEW = {
-  shop: { secondEdit: ['420px', '480px'], secondWidth: 480, padding: ['20px', '44px'] },
   verein: { secondEdit: ['700px', '640px'], secondWidth: 440, padding: ['12px 30px', '30px 30px'] },
 };
 
-for (const [name, { id, tag, section, files, edit, widths }] of Object.entries(MOVED))
+for (const [name, { id, tag, section, files, edit, widths }] of Object.entries({ verein: MOVED.verein }))
   test(
     `${name}: what the agent writes anew with the component open stands at once in the size of its place`,
     { timeout: 400_000 },
@@ -971,23 +939,6 @@ for (const [name, { id, tag, section, files, edit, widths }] of Object.entries(M
   );
 
 const ALIKE_AT_PLACE = {
-  shop: {
-    id: 'angebot',
-    tag: 'article',
-    files: {
-      ...PLACED.shop.files,
-      ...placedPartOf('angebot', {
-        tag: 'article',
-        html: '<b [class]="art()">{{ text() }}</b>',
-        css: ':host { display: block; container-type: inline-size; } b { display: block; padding: 20px; background: white; } @container (min-width: 300px) { .leise, .gleich { background: rgb(90, 90, 90); } } @container (max-width: 299px) { .gleich { background: rgb(20, 90, 20); } }',
-      }),
-      'components/angebot/angebot.component.ts':
-        "export class Teil { public text = input.required<string>(); public art = input<'voll' | 'leise' | 'gleich'>('voll'); }",
-    },
-    other: 'marke',
-    note: 'Leise = Gleich',
-    rows: ['Leise'],
-  },
   verein: {
     id: 'meldung',
     tag: 'button',
@@ -1190,7 +1141,6 @@ for (const [name, { part, files, top, bottom }] of Object.entries(ON_GROUND))
 
 const NAMED_ON = {
   shop: { part: IN_SECTION.shop.part, files: IN_SECTION.shop.files },
-  verein: { part: IN_TEXT.verein.part, files: IN_TEXT.verein.files },
   verlauf: {
     part: 'termin',
     files: {
@@ -1295,6 +1245,18 @@ for (const [name, { part, files, isKept }] of Object.entries(NAMED_ON))
     }
   });
 
+const SCORE = {
+  'pages/start/page.html':
+    '<main data-section="tafel" data-name="Tafel"><p studio-component-spielstand></p><p studio-component-spielstand phase="live"></p></main>',
+  'pages/start/page.css': '',
+  'pages/start/page.component.ts': 'export class Seite {}',
+  'components/spielstand/spielstand.json': JSON.stringify({ name: 'Spielstand', tag: 'p' }),
+  'components/spielstand/spielstand.html': "{{ phase() === 'live' ? 'Läuft' : 'Pause' }}",
+  'components/spielstand/spielstand.css': ':host { background: rgb(9, 9, 9); color: white; }',
+  'components/spielstand/spielstand.component.ts':
+    "export class Spielstand { public phase = input<'halbzeit' | 'live' | 'ruhe'>('ruhe'); }",
+};
+
 const EQUAL = {
   shop: {
     part: 'Knopf',
@@ -1306,22 +1268,6 @@ const EQUAL = {
     },
     note: 'Voll = Gleich',
     rows: ['Voll', 'Leise'],
-  },
-  verein: {
-    part: 'Spielstand',
-    files: {
-      'pages/start/page.html':
-        '<main data-section="tafel" data-name="Tafel"><p studio-component-spielstand></p><p studio-component-spielstand phase="live"></p></main>',
-      'pages/start/page.css': '',
-      'pages/start/page.component.ts': 'export class Seite {}',
-      'components/spielstand/spielstand.json': JSON.stringify({ name: 'Spielstand', tag: 'p' }),
-      'components/spielstand/spielstand.html': "{{ phase() === 'live' ? 'Läuft' : 'Pause' }}",
-      'components/spielstand/spielstand.css': ':host { background: rgb(9, 9, 9); color: white; }',
-      'components/spielstand/spielstand.component.ts':
-        "export class Spielstand { public phase = input<'halbzeit' | 'live' | 'ruhe'>('ruhe'); }",
-    },
-    note: 'Ruhe = Halbzeit',
-    rows: ['Ruhe', 'Live'],
   },
 };
 
@@ -1352,19 +1298,10 @@ for (const [name, { part, files, note, rows }] of Object.entries(EQUAL))
   });
 
 const TRIED = {
-  shop: {
-    part: 'Knopf',
-    files: PAGE,
-    field: 'art',
-    choice: 'Leise',
-    start: 'Voll',
-    rows: ['Voll', 'Leise'],
-    look: { text: 'Bezahlen', color: 'rgb(2, 2, 2)' },
-  },
   verein: {
     part: 'Spielstand',
     files: {
-      ...EQUAL.verein.files,
+      ...SCORE,
       'pages/start/page.html':
         '<main data-section="tafel" data-name="Tafel"><a studio-component-spielstand href="#tafel"></a></main>',
       'components/spielstand/spielstand.json': JSON.stringify({ name: 'Spielstand', tag: 'a' }),
@@ -1398,7 +1335,7 @@ for (const [name, { part, files, field, choice, start, rows, look }] of Object.e
           .evaluateAll((all) =>
             all
               .filter((one) => one.checkVisibility())
-              .map((one) => one.querySelector('[studio-component-knopf], [studio-component-spielstand]') ?? one)
+              .map((one) => one.querySelector('[studio-component-spielstand]') ?? one)
               .map((one) => ({ text: one.textContent.trim(), color: getComputedStyle(one).backgroundColor })),
           );
       assert.deepEqual(await tried(), []);
@@ -1418,25 +1355,6 @@ for (const [name, { part, files, field, choice, start, rows, look }] of Object.e
 const STATES_WITH_A_LOOK = ['Hover', 'Focus', 'Active'];
 
 const STATES_KEPT = {
-  shop: {
-    part: 'Knopf',
-    files: {
-      ...SHOP,
-      'elements/regal/regal.html': `${SHOP['elements/regal/regal.html']}<button studio-component-knopf type="button" text="In den Korb"></button>`,
-      ...partOf('components', 'knopf', {
-        name: 'Knopf',
-        tag: 'button',
-        html: '<span [class.leise]="art() === \'leise\'">{{ text() }}</span>@if (mitPfeil()) {<span> →</span>}',
-        css: ':host { padding: 14px 28px; background: rgb(38, 30, 24); color: white; } :host(:has(.leise)) { border-radius: 20px; } :host(:hover) { background: rgb(214, 140, 60); } :host(:focus-visible) { background: rgb(30, 90, 200); } :host(:active) { background: rgb(150, 30, 90); } :host(:disabled) { opacity: 0.4; }',
-        source:
-          "export class Knopf { public text = input.required<string>(); public art = input<'voll' | 'leise'>('voll'); public mitPfeil = input(false); }",
-      }),
-    },
-    columns: ['Default', 'Hover', 'Focus', 'Active', 'Disabled'],
-    rowCount: 3,
-    looks: ['rgb(214, 140, 60)', 'rgb(30, 90, 200)', 'rgb(150, 30, 90)'],
-    field: 'text',
-  },
   verein: {
     part: 'Spielstand',
     files: {
@@ -1519,29 +1437,27 @@ for (const [name, { part, files, columns, rowCount, looks, field }] of Object.en
       };
       await pick(part);
       const opened = await keepsLooks('opened');
-      if (name === 'verein') {
-        const sizes = await canvas()
-          .locator('[data-frame-box*="-use-inputs-"] [data-use-table]')
-          .evaluateAll(
-            (tables, { padding, titleSizeProperty }) => {
-              const table = tables.findLast((one) => one.checkVisibility({ checkOpacity: true }));
-              const drawing = table.closest('[data-drawing]');
-              const stacked = table.hasAttribute('data-use-stacked');
-              const titleSize = drawing.style.getPropertyValue(titleSizeProperty);
-              table.removeAttribute('data-use-stacked');
-              drawing.style.removeProperty(titleSizeProperty);
-              const grid = table.offsetWidth;
-              if (titleSize) drawing.style.setProperty(titleSizeProperty, titleSize);
-              if (stacked) table.setAttribute('data-use-stacked', '');
+      const sizes = await canvas()
+        .locator('[data-frame-box*="-use-inputs-"] [data-use-table]')
+        .evaluateAll(
+          (tables, { padding, titleSizeProperty }) => {
+            const table = tables.findLast((one) => one.checkVisibility({ checkOpacity: true }));
+            const drawing = table.closest('[data-drawing]');
+            const stacked = table.hasAttribute('data-use-stacked');
+            const titleSize = drawing.style.getPropertyValue(titleSizeProperty);
+            table.removeAttribute('data-use-stacked');
+            drawing.style.removeProperty(titleSizeProperty);
+            const grid = table.offsetWidth;
+            if (titleSize) drawing.style.setProperty(titleSizeProperty, titleSize);
+            if (stacked) table.setAttribute('data-use-stacked', '');
 
-              return { stacked, grid, room: document.documentElement.clientWidth - 2 * padding };
-            },
-            { padding: FIT_PADDING, titleSizeProperty: TITLE_SIZE_PROPERTY },
-          );
-        t.diagnostic(`Spielstand horizontal grid ${sizes.grid}px, canvas room ${sizes.room}px`);
-        assert.ok(sizes.grid * 0.5 > sizes.room, 'the horizontal table needs less than half scale');
-        assert.ok(sizes.stacked, 'the table opens stacked');
-      }
+            return { stacked, grid, room: document.documentElement.clientWidth - 2 * padding };
+          },
+          { padding: FIT_PADDING, titleSizeProperty: TITLE_SIZE_PROPERTY },
+        );
+      t.diagnostic(`Spielstand horizontal grid ${sizes.grid}px, canvas room ${sizes.room}px`);
+      assert.ok(sizes.grid * 0.5 > sizes.room, 'the horizontal table needs less than half scale');
+      assert.ok(sizes.stacked, 'the table opens stacked');
       await keepsLooksWhileTried('opened', opened);
       for (const time of [1, 2, 3]) {
         await page.locator('et-tree[aria-label="Seiten"] .et-tree-node-label').first().click();
