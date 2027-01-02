@@ -93,6 +93,7 @@ const studioWith = async (t, { id, component, section, answer }) => {
   });
   const handlers = new Map();
   const events = [];
+  const senders = new Map();
   const logged = [];
   for (const level of ['error', 'info']) t.mock.method(console, level, (line) => logged.push(String(line)));
   const stop = registerStudioIpc({
@@ -101,7 +102,13 @@ const studioWith = async (t, { id, component, section, answer }) => {
     app: { getPath: () => dir },
     window: {
       isDestroyed: () => false,
-      webContents: { on: () => undefined, send: (_name, event) => events.push(event) },
+      webContents: {
+        on: () => undefined,
+        send: (_name, event) => {
+          events.push(event);
+          if (event.type === 'error') senders.set(event, new Error().stack.split('\n').slice(2, 5).join('\n'));
+        },
+      },
     },
   });
   t.after(async () => {
@@ -131,6 +138,7 @@ const studioWith = async (t, { id, component, section, answer }) => {
     said: () => events.filter(({ type }) => type === 'text').map(({ text }) => text),
     noted: () => events.filter(({ type }) => type === 'noted').map(({ text }) => text),
     gaveUp: () => events.some(({ type, text }) => type === 'error' && /ist nicht dabei/u.test(text)),
+    errorsTold: () => [...senders].map(([event, sender]) => `${JSON.stringify(event)}\n${sender}`).join('\n'),
     isHeld: () =>
       events
         .findLast(({ type }) => type === 'start')
@@ -322,13 +330,13 @@ for (const isFixed of [true, false])
     await studio.repair({});
     await beside;
     await delay(1_500);
-    assert.equal(studio.gaveUp(), false, 'the repair of the pick still runs');
+    assert.equal(studio.gaveUp(), false, `the repair of the pick still runs\n${studio.errorsTold()}`);
     await studio.repair(isFixed ? repaired : {});
     await studio.open('repair-of-pick');
     await until(() => studio.noted().length || studio.gaveUp(), 'the end of the repair');
     await delay(500);
     assert.deepEqual(studio.noted(), isFixed ? ['Seite gewählt.'] : []);
-    assert.equal(studio.gaveUp(), !isFixed);
+    assert.equal(studio.gaveUp(), !isFixed, studio.errorsTold());
   });
 
 test('a repaired pick waits for another chat at work and ends with it', async (t) => {
