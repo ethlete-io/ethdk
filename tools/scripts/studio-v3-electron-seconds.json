@@ -237,7 +237,7 @@
   "run-recorder-e2e.test.mjs": 6,
   "runtime-error-e2e.test.mjs": 26,
   "say-first-e2e.test.mjs": 19,
-  "sdk-alike-e2e.test.mjs": 396,
+  "sdk-alike-e2e.test.mjs": 281,
   "sdk-content-e2e.test.mjs": 77,
   "sdk-direct-canvas-e2e.test.mjs": 114,
   "sdk-grid-e2e.test.mjs": 94,
