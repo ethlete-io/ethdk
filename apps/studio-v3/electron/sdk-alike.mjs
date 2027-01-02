@@ -87,7 +87,7 @@ const takesPlaceOf = (part) => part.drawings.some(({ isSizedByPlace }) => isSize
 
 /** The place the drawings of `part` take their size from; undefined when they take none or it is not measured for `stand`. */
 const placeSizeOf = (folder, part, stand) => {
-  const place = takesPlaceOf(part) ? drawingPlaceOf(folder, part.id.slice(OWN_PART.length))?.place : undefined;
+  const place = takesPlaceOf(part) ? drawingPlaceOf(folder, part.id.slice(OWN_PART.length))?.size : undefined;
   if (!place || place.stand !== stand) return undefined;
   const { width, height, places } = place;
 

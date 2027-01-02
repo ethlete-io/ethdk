@@ -102,11 +102,11 @@ test('a component that takes the size of its place is compared once the place is
   });
   const stand = placeStandOf(folder);
   await warm(folder, { pages: [{ page: { component: {}, components: [component] } }] });
-  holdDrawingPlace(folder, 'feld', { width: 300, stand: 'older' });
+  holdDrawingPlace(folder, 'feld', { width: 300, stand: 'older' }, { isSizeOnly: true });
   await placeKnown(folder);
   assert.deepEqual(places, []);
   for (const width of [300, 300, 620]) {
-    holdDrawingPlace(folder, 'feld', { width, stand });
+    holdDrawingPlace(folder, 'feld', { width, stand }, { isSizeOnly: true });
     await placeKnown(folder);
   }
   assert.deepEqual(places, [300, 300, 620, 620]);

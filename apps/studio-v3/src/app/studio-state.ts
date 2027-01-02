@@ -819,6 +819,9 @@ export type DrawingPlace = {
   stand?: string;
 };
 
+/** With `isSizeOnly` the drawings of the agent take its size, and no drawing is made from it. */
+export type MeasuredPlace = DrawingPlace & { isSizeOnly?: boolean };
+
 export type CanvasPlace = 'studio' | 'prototype-window';
 
 export type StudioApi = {
@@ -921,7 +924,7 @@ export type StudioApi = {
   holdPictures: (files: { name: string; bytes: Uint8Array | null }[]) => Promise<PickedPictures>;
   setDataRow: (request: { key: string; productId: string } & DataRowEdit) => Promise<void>;
   /** Has the own drawing of a component made from `place`; `isDrawn` is false when nothing stands there any more. */
-  placeDrawing: (request: { key: string; productId: string } & DrawingPlace) => Promise<{ isDrawn: boolean } | null>;
+  placeDrawing: (request: { key: string; productId: string } & MeasuredPlace) => Promise<{ isDrawn: boolean } | null>;
   /** Forces the browser states that the drawings on the canvas are marked with. */
   showBrowserStates: () => Promise<void>;
   showStudio: () => Promise<void>;

@@ -2134,10 +2134,11 @@ export class StudioShellComponent {
         switchMap((place) => {
           const chat = untracked(this.chat);
           if (!place || !chat) return EMPTY;
-          if (untracked(this.isSizedByPlace))
+          const isSizeOnly = untracked(this.isSizedByPlace);
+          if (isSizeOnly)
             this.placeSizes.update((held) => ({ ...held, [`${chat.productId}:${place.component}`]: place }));
 
-          return this.bridge.placeDrawing(chat, place).pipe(catchError(() => of(false)));
+          return this.bridge.placeDrawing(chat, { ...place, isSizeOnly }).pipe(catchError(() => of(false)));
         }),
         tap(() => {
           // Main sends the new state before it answers: a place still wanted now was not taken.

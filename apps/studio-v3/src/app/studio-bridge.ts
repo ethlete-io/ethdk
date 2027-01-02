@@ -32,7 +32,7 @@ import {
   Chat,
   CommentDraft,
   DataRowEdit,
-  DrawingPlace,
+  MeasuredPlace,
   GuideStep,
   laterStepOf,
   pastedFileOf,
@@ -314,7 +314,7 @@ class StudioBridge {
   }
 
   /** Has the own drawing of a component made from `place`; false when it does not stand there any more, then it is measured again. */
-  public placeDrawing({ key, productId }: Chat, place: DrawingPlace): Observable<boolean> {
+  public placeDrawing({ key, productId }: Chat, place: MeasuredPlace): Observable<boolean> {
     const api = this.api;
     if (!api || !productId) return EMPTY;
 

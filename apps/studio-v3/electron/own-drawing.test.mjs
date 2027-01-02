@@ -218,6 +218,19 @@ for (const [name, one] of Object.entries(PRODUCTS)) {
     assert.deepEqual((await read())[0], [before]);
   });
 
+  test(`${name}: the place the agent's drawings take their size from leaves no drawing once they are gone`, async (t) => {
+    const { folder, read, placeNow } = await productOf(t);
+    const before = await read();
+    const drawings = join(folder, 'components', id, `${id}.drawings.html`);
+    await writeFile(drawings, `<div data-drawing="Neu" style="width: 300px"><div studio-component-${id}></div></div>`);
+    const isNamed = async () => (await read())[0].some((drawing) => drawing.name === 'Neu');
+    assert.equal(await isNamed(), true);
+    assert.equal(placeDrawingIn([folder], id, { ...(await placeNow()), isSizeOnly: true }), true);
+    assert.equal(await isNamed(), true);
+    await rm(drawings);
+    assert.deepEqual(await read(), before);
+  });
+
   test(`${name}: an element of the page the use reads stays unseen in the drawing`, async (t) => {
     const { folder, read, placeNow, dir } = await productOf(t);
     const { lost } = one;

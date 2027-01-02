@@ -406,7 +406,7 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields, pages }) =
   const sizedByPlace =
     isAuthored && baustein.kind === 'component' && uses.length > 0 ? sizedByPlaceIn(drawn, baustein.attribute) : [];
   for (const one of sizedByPlace) one.isSizedByPlace = true;
-  const own = !isAuthored && held && ownDrawingIn(root, baustein, { place: held.place, bausteine });
+  const own = !isAuthored && held?.place && ownDrawingIn(root, baustein, { place: held.place, bausteine });
   if (own === null)
     return held.drawn?.every(({ file }) => existsSync(file))
       ? held.drawn.map((one) => ({ ...one, isPlaceGone: true }))
@@ -475,7 +475,7 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields, pages }) =
     })
     .find(Boolean);
 
-  const isPlaceOld = !!own && held?.place.stand !== stand;
+  const isPlaceOld = !!own && held.place.stand !== stand;
   const drawings = drawn.map(
     ({ name, body, device, page, row, isTable, isRest, isTriedOnly, isSizedByPlace, error: ownError }, index) => {
       const id = ids[index];
@@ -546,7 +546,7 @@ export const drawComponentsIn = (folder, components) => {
 };
 
 /** Makes the own drawing of `component` stand for `place` from the next state read on, in each of `folders` (the product and its copies). False when the first of them has no such element there; the place before stays then. */
-export const placeDrawingIn = (folders, component, place) => {
+export const placeDrawingIn = (folders, component, { isSizeOnly, ...place }) => {
   if (!DEVICES.includes(place.device) || !(Number.isFinite(place.width) && place.width > 0))
     throw new Error('Eine Zeichnung braucht ein Gerät und eine Breite.');
   const isSize = (size) => Number.isFinite(size) && size > 0;
@@ -558,16 +558,9 @@ export const placeDrawingIn = (folders, component, place) => {
   const bausteine = bausteineIn(folder, basename(folder));
   const baustein = bausteine.find((one) => partIdOf(one) === component);
   if (!baustein || !levelsAt(folder, baustein, { place, bausteine })) return false;
-  for (const one of folders) holdDrawingPlace(one, component, place);
+  for (const one of folders) holdDrawingPlace(one, component, place, { isSizeOnly });
 
   return true;
-};
-
-/** Whether the agent made drawings of `component` in the product `folder`: the canvas gives those the size of their place. */
-export const isDrawnByAgent = (folder, component) => {
-  const baustein = bausteineIn(folder, basename(folder)).find((one) => partIdOf(one) === component);
-
-  return !!baustein && drawingsIn(join(baustein.dir, `${baustein.id}.drawings.html`)).drawn.length > 0;
 };
 
 /** Scaffolds every Baustein and returns the error lines of those `html` places, directly or through another Baustein; a Baustein that holds itself is one of them. */
