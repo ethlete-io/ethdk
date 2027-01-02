@@ -142,7 +142,7 @@ export async function pickedSectionOf(
   }
   if (isEmptyClassSource(readFileSync(join(folder, roundDir, `${id}.component.ts`), 'utf8'))) {
     console.error(`Studio v3: ${roundDir}/${id} is not taken: its class file is empty`);
-    throw refusalOf(`„${name}“ lässt sich nicht übernehmen: Die Klasse ist noch leer.`);
+    throw refusalOf(`„${name}“ lässt sich nicht übernehmen: Daran wird noch gearbeitet.`);
   }
   const pagePath = join(folder, ownFilesOf(pageId).html);
   const pageHtml = readFileSync(pagePath, 'utf8');

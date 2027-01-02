@@ -249,7 +249,7 @@ test('an alternative whose class file is empty is refused and no file changes', 
   const before = await textsUnder(product);
   await assert.rejects(
     pick(product, 'a'),
-    /^RefusalError: „A“ lässt sich nicht übernehmen: Die Klasse ist noch leer\.$/u,
+    /^RefusalError: „A“ lässt sich nicht übernehmen: Daran wird noch gearbeitet\.$/u,
   );
   assert.deepEqual(await textsUnder(product), before);
 });
