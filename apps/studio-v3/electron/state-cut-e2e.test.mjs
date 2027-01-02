@@ -234,8 +234,16 @@ for (const product of ['tischlerei', 'lagerleitstand']) {
     await page.keyboard.up('Control');
     await isGone('without Ctrl');
 
-    const scrolledIn = (frame) => frame.evaluate((element) => element.querySelector('[data-frame-scroll]').scrollTop);
-    const scrolledBefore = await scrolledIn(box);
+    const phone = canvas().locator(
+      `[data-frame-box="${(await box.getAttribute('data-frame-box')).replace(/:desktop$/u, ':phone')}"]`,
+    );
+    const scrolled = () =>
+      Promise.all(
+        [box, phone].map((frame) =>
+          frame.evaluate((element) => element.querySelector('[data-frame-scroll]').scrollTop),
+        ),
+      );
+    const scrolledBefore = await scrolled();
     const at = await pointIn(pressed);
     await page.keyboard.down('Control');
     await page.mouse.click(at.x, at.y);
@@ -245,20 +253,6 @@ for (const product of ['tischlerei', 'lagerleitstand']) {
       'the click takes it into the context',
       15_000,
     ).catch(async () => assert.fail(`the context after the click: ${await context()}`));
-    const phoneId = (await box.getAttribute('data-frame-box')).replace(/:desktop$/u, ':phone');
-    await waitFor(
-      () =>
-        canvas()
-          .locator(`[data-frame-box="${phoneId}"]`)
-          .evaluate((frame) => {
-            const section = frame.querySelector('[data-section="tief"]');
-
-            return Math.abs(section.getBoundingClientRect().top - frame.getBoundingClientRect().top) < 2;
-          }),
-      'the phone beside it rolls to the section, which it showed only in part',
-      15_000,
-    );
-    assert.equal(await scrolledIn(box), scrolledBefore, 'the frame clicked in does not roll');
     await isOn(
       () =>
         box.evaluate((frame) => {
@@ -271,6 +265,7 @@ for (const product of ['tischlerei', 'lagerleitstand']) {
     const selected = page.locator('et-tree[aria-label="Aufbau"] [aria-selected="true"] .et-tree-node-label');
     await waitFor(async () => (await selected.allInnerTexts()).map(squeezed).join() === 'Unten', 'its row', 15_000);
     await shot(`${product}-marked`);
+    assert.deepEqual(await scrolled(), scrolledBefore, 'no frame that shows the clicked thing rolls');
 
     const below = await box.boundingBox();
     await page.mouse.click(below.x + 200, below.y + below.height + 12);

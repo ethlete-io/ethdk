@@ -10,7 +10,7 @@ const withCss = (files, css) => ({ ...files, 'pages/start/page.css': `${files['p
 const CASES = [
   {
     name: 'club',
-    files: withCss(CLUB, '@media (max-width: 600px) { [data-section="spieltag"] { min-height: 600px; } }'),
+    files: withCss(CLUB, '@media (max-width: 600px) { [data-section="spieltag"] { min-height: 900px; } }'),
     round: 'spieltag',
     other: 'verein',
     old: '<h1>Spieltag',

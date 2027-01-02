@@ -87,7 +87,7 @@ export type CanvasBridge = {
   onOutline(callback: (outline: FrameOutline, mark?: PieceMark) => void): () => void;
   /** Calls `callback` with the values a component shown alone gets from its page, each time they changed. */
   onInputs(callback: (inputs: AloneInputs) => void): () => void;
-  pointInfoAt(frameId: string, point: CanvasPoint & { inspects?: boolean }): CanvasPointInfo;
+  pointInfoAt(frameId: string, point: CanvasPoint & { inspects?: boolean; clicks?: boolean }): CanvasPointInfo;
   sectionRectsOf(sectionId: string): SectionRect[];
   /** The box of what carries the mark, as far as it is on the canvas. */
   markedRects(): SectionRect[];
@@ -120,7 +120,7 @@ export type CanvasRemote = {
   pieceAnswered(answer: { id: number; isWritten: boolean; place?: string; fixed?: FixedOrder }): void;
   pointInfoAt$(
     frameId: string,
-    point: CanvasPoint & { inspects?: boolean; retryStale?: () => boolean },
+    point: CanvasPoint & { inspects?: boolean; clicks?: boolean; retryStale?: () => boolean },
   ): Observable<CanvasPointInfo>;
   sectionRectsOf$(sectionId: string, options?: { retryStale?: () => boolean }): Observable<SectionRect[]>;
   markedRects$(): Observable<SectionRect[]>;
@@ -255,8 +255,11 @@ const remoteOf = (port: MessagePort, answers$: Observable<CanvasAnswer>) => {
         ...(place !== undefined && { place }),
         ...(fixed && { fixed }),
       }),
-    pointInfoAt$: (frameId, { retryStale, inspects, ...point }) =>
-      ask$({ kind: 'point', frameId, point, ...(inspects && { inspects }) }, { decode: pointInfoOf, retryStale }),
+    pointInfoAt$: (frameId, { retryStale, inspects, clicks, ...point }) =>
+      ask$(
+        { kind: 'point', frameId, point, ...(inspects && { inspects }), ...(clicks && { clicks }) },
+        { decode: pointInfoOf, retryStale },
+      ),
     markedRects$: () => ask$({ kind: 'marked-rects' }, { decode: sectionRectsOf }),
     sectionRectsOf$: (sectionId, { retryStale } = {}) =>
       ask$({ kind: 'section-rects', sectionId }, { decode: sectionRectsOf, retryStale }),
@@ -518,7 +521,7 @@ const serve = (port: MessagePort, bridge: CanvasBridge) => {
     const { query } = data;
     const answerOf = () => {
       if (query.kind === 'point') {
-        return bridge.pointInfoAt(query.frameId, { ...query.point, inspects: query.inspects });
+        return bridge.pointInfoAt(query.frameId, { ...query.point, inspects: query.inspects, clicks: query.clicks });
       }
 
       if (query.kind === 'marked-rects') return bridge.markedRects();

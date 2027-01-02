@@ -177,13 +177,14 @@ export type CanvasPointInfo = {
   inspected?: readonly string[];
   /** Names what is open over the page there. */
   open?: string;
+  showing?: readonly string[];
 };
 
 /** The words of each frame of `CanvasContent.checked` that name a browser state nothing in it can have. */
 export type CheckedStates = { key: string; missing: Record<string, string> };
 
 export type CanvasQuery =
-  | { kind: 'point'; frameId: string; point: CanvasPoint; inspects?: boolean }
+  | { kind: 'point'; frameId: string; point: CanvasPoint; inspects?: boolean; clicks?: boolean }
   | { kind: 'section-rects'; sectionId: string }
   | { kind: 'marked-rects' }
   | { kind: 'work-rects'; sectionIds: readonly string[] };
@@ -916,7 +917,13 @@ const queryOf = (value: unknown): CanvasQuery | null => {
     const point = pointOf(query['point']);
 
     return frameId !== null && point
-      ? { kind: 'point', frameId, point, ...(query['inspects'] === true && { inspects: true }) }
+      ? {
+          kind: 'point',
+          frameId,
+          point,
+          ...(query['inspects'] === true && { inspects: true }),
+          ...(query['clicks'] === true && { clicks: true }),
+        }
       : null;
   }
   if (query?.['kind'] === 'section-rects') {
@@ -1187,8 +1194,10 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
   const element = info['element'] === undefined ? undefined : listOf(info['element'], revisionOf);
   const inspected = info['inspected'] === undefined ? undefined : listOf(info['inspected'], textOf);
   const open = info['open'] === undefined ? undefined : textOf(info['open']);
+  const showing = info['showing'] === undefined ? undefined : listOf(info['showing'], textOf);
   if (
     open === null ||
+    showing === null ||
     sectionId === undefined ||
     sectionName === undefined ||
     sdkPart === null ||
@@ -1211,6 +1220,7 @@ export const pointInfoOf = (value: unknown): CanvasPointInfo | null => {
     ...(element && { element }),
     ...(inspected && { inspected }),
     ...(open && { open }),
+    ...(showing && { showing }),
   };
 };
 

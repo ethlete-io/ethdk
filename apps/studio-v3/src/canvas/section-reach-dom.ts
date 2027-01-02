@@ -84,3 +84,19 @@ export const sectionReachIn = (scroller: HTMLElement, sections: readonly (readon
     }),
   );
 };
+
+/** The element of `root` that is drawn on top at `point`. */
+export const elementAtIn = (root: Element, point: { x: number; y: number }) =>
+  root.ownerDocument.elementsFromPoint(point.x, point.y).find((one) => one !== root && root.contains(one));
+
+/** Whether `element` stands whole in what the pinned elements leave free of the screen of `scroller`, or fills it. */
+export const isInViewOf = (scroller: HTMLElement, element: HTMLElement) => {
+  if (!element.getBoundingClientRect().height) return false;
+  const at = sectionReachIn(scroller, [['', element]])?.[''];
+  if (!at) return true;
+  const from = scroller.scrollTop + at.coverTop;
+  const to = scroller.scrollTop + scroller.clientHeight - at.coverBottom;
+  const [top, bottom] = [at.top, at.top + at.height];
+
+  return (top > from - 1 && bottom < to + 1) || (top < from + 1 && bottom > to - 1);
+};

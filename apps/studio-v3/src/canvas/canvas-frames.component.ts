@@ -107,6 +107,7 @@ import {
   openedComponentsAround,
   openedOutlineOf,
   openedPlacesAt,
+  pageElementAt,
   pageElementKeysOf,
   PageMemory,
 } from './opened-outline';
@@ -128,7 +129,7 @@ import {
   withinLimit,
 } from './kept-pages';
 import { createQuietRun } from './quiet-run';
-import { sectionReachIn } from './section-reach-dom';
+import { elementAtIn, isInViewOf, sectionReachIn } from './section-reach-dom';
 
 const OUTLINE_PAUSE_MS = 300;
 const FIXED_SHOWN_MS = 5000;
@@ -775,7 +776,7 @@ export class CanvasFramesComponent {
         if (this.inputsShown === callback) this.inputsShown = null;
       };
     },
-    pointInfoAt: (frameId, { inspects, ...point }) => {
+    pointInfoAt: (frameId, { inspects, clicks, ...point }) => {
       const pageSite = this.pageSiteOf(frameId);
       const inspected = inspects ? this.inspectedIn(frameId, point) : null;
       if (inspected) this.valuesFrameId = frameId;
@@ -792,6 +793,8 @@ export class CanvasFramesComponent {
       const headings = shown ? drawingHeadingsAtIn(shown.site.pageElement(), point) : [];
       const sectionId = opened?.section === '' ? null : (opened?.section ?? sections?.sectionIdAt(point) ?? null);
 
+      const showing = clicks ? this.framesShowing(frameId, { point, element: inspected?.element }) : [];
+
       return {
         sectionId,
         sectionName,
@@ -802,6 +805,7 @@ export class CanvasFramesComponent {
         ...(element && { element }),
         ...(inspected?.keys && { inspected: inspected.keys }),
         ...(open && { open }),
+        ...(showing.length && { showing }),
       };
     },
     markedRects: () => {
@@ -1231,6 +1235,24 @@ export class CanvasFramesComponent {
     this.valuesFrameId = frameId;
 
     return values;
+  }
+
+  /** The other frames that show what was clicked at `point` of `frameId`. */
+  private framesShowing(frameId: string, { point, element }: { point: { x: number; y: number }; element?: Element }) {
+    const from = this.pageSites().find(({ site }) => site.frameId() === frameId);
+    const root = from?.site.pageElement();
+    const clicked = element ?? (root && elementAtIn(root, point));
+    const [key] = root && clicked ? pageElementKeysOf(root, clicked) : [];
+    if (!key) return [];
+
+    return this.pageSites().flatMap(({ site, element: page }) => {
+      const id = site.frameId();
+      if (id === frameId || site.isNext()) return [];
+      const scroller = this.frameScrolls().find((ref) => ref.nativeElement.contains(page))?.nativeElement;
+      const same = scroller && pageElementAt(site.pageElement(), key);
+
+      return same && isInViewOf(scroller, same as HTMLElement) ? [id] : [];
+    });
   }
 
   private inspectedIn(frameId: string, point: { x: number; y: number }) {

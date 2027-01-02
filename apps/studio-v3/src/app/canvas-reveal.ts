@@ -71,7 +71,7 @@ export type SectionReveal = {
   nearest?: boolean;
   readable?: boolean;
   stepped?: readonly string[];
-  clicked?: string;
+  stays?: readonly string[];
 };
 
 /** The round of a heading row, or the frames of the select id `row`, that Studio has put in view. */
@@ -280,7 +280,7 @@ type Reaches = Readonly<Record<string, Readonly<Record<string, SectionReach>>>>;
 const isOfOtherSection = ({ variant, section: changed }: CanvasFrame, section: string) =>
   variant && changed !== undefined && changed !== section;
 
-/** The scroll offsets that show `section`, or its `span` on the frames of `device` where the section is taller than their screen. The frame `clicked` in and a frame the section fills already get none. An alternative that changes another section keeps its own offset. */
+/** The scroll offsets that show `section`, or its `span` on the frames of `device` where the section is taller than their screen. The frames that `stays` names and a frame the section fills already get none. An alternative that changes another section keeps its own offset. */
 export const sectionScrollsOf = (
   frames: readonly CanvasFrame[],
   {
@@ -290,12 +290,12 @@ export const sectionScrollsOf = (
     reach,
     pinned,
     offsetOf,
-    clicked,
+    stays = [],
   }: {
     section: string;
     span?: SectionSpan;
     device?: FrameDevice;
-    clicked?: string;
+    stays?: readonly string[];
     reach: Reaches;
     pinned: CanvasMeasure['pinned'];
     offsetOf: (frame: CanvasFrame) => number;
@@ -303,7 +303,7 @@ export const sectionScrollsOf = (
 ) =>
   Object.fromEntries(
     frames.flatMap((frame) => {
-      if (frame.id === clicked || isOfOtherSection(frame, section)) return [];
+      if (stays.includes(frame.id) || isOfOtherSection(frame, section)) return [];
       const at = reach[frame.id]?.[section];
       if (!at || !scrollMaxOf(frame) || pinned[frame.id]?.includes(section)) return [];
       if (span && frame.device !== device) return [];

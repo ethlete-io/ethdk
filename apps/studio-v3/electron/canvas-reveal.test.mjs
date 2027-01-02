@@ -300,7 +300,7 @@ test('a mark scrolls the page and the alternatives of that section, those of ano
   assert.deepEqual(Object.keys(scrolls), ['page:phone', 'same', 'whole page']);
 });
 
-test('a frame clicked in, or one the section fills, keeps its offset; a frame it is out of view in scrolls', () => {
+test('a frame that shows what was clicked, or one the section fills, keeps its offset; a frame the section is out of view in scrolls', () => {
   const tall = { contentH: 3000 };
   const frames = [frame('page:desktop', 'desktop', tall), frame('page:phone', 'phone', tall)];
   const at = { top: 500, height: 400, coverTop: 0, coverBottom: 0 };
@@ -314,7 +314,8 @@ test('a frame clicked in, or one the section fills, keeps its offset; a frame it
     });
 
   assert.deepEqual(scrollsOf(at), { 'page:desktop': 500, 'page:phone': 500 });
-  assert.deepEqual(scrollsOf(at, { clicked: 'page:desktop' }), { 'page:phone': 500 });
+  assert.deepEqual(scrollsOf(at, { stays: ['page:desktop'] }), { 'page:phone': 500 });
+  assert.deepEqual(scrollsOf(at, { stays: ['page:desktop', 'page:phone'] }), {});
   assert.deepEqual(scrollsOf({ ...at, top: 100 }), { 'page:desktop': 0, 'page:phone': 0 });
   assert.deepEqual(scrollsOf({ ...at, height: 2000 }, { offsetOf: () => 900 }), {});
 });

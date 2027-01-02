@@ -901,7 +901,7 @@ export class CanvasComponent {
   }>();
   public pickSection = output<{
     section: string;
-    clicked: string;
+    stays: readonly string[];
     components: readonly ComponentPlace[];
     frame: CanvasSelection;
     /** Where the page draws the inspected element and what it stands in, the innermost first. */
@@ -2444,10 +2444,10 @@ export class CanvasComponent {
     const isShown = () => this.held.changeMode() === changeMode && this.isShownAsMade(made);
     const retryStale = () => !this.waitsForView(frame, on) && isShown() && !!this.hitNow(event, made);
     bridge
-      .pointInfoAt$(frame.id, { ...this.canvasPointOf(event), inspects: event.inspects, retryStale })
+      .pointInfoAt$(frame.id, { ...this.canvasPointOf(event), inspects: event.inspects, clicks: true, retryStale })
       .pipe(
         filter(() => !this.waitsForView(frame, on) && isShown()),
-        tap(({ sectionId, components, element, inspected, open }) => {
+        tap(({ sectionId, components, element, inspected, open, showing }) => {
           if (frame.page?.alone)
             this.pickElement.emit({
               device: frame.device ?? 'desktop',
@@ -2461,6 +2461,7 @@ export class CanvasComponent {
               changeMode,
               inspected,
               open,
+              showing,
             });
         }),
         takeUntil(this.clickDropped$),
@@ -2706,7 +2707,15 @@ export class CanvasComponent {
 
     const { section } = plan;
     const span = plan.round.length ? undefined : asked?.span;
-    const scrolls = sectionScrollsOf(layout.frames, { section, span, device, reach, pinned, offsetOf: storedOf });
+    const scrolls = sectionScrollsOf(layout.frames, {
+      section,
+      span,
+      device,
+      reach,
+      pinned,
+      stays: asked?.stays,
+      offsetOf: storedOf,
+    });
     const boxes = sectionBoxesOf(plan, {
       view,
       sectionBoxes,
@@ -2828,19 +2837,21 @@ export class CanvasComponent {
       changeMode,
       inspected,
       open,
+      showing = [],
     }: {
       section: string | null;
       components: readonly ComponentPlace[];
       changeMode: boolean;
       inspected?: readonly string[];
       open?: string;
+      showing?: readonly string[];
     },
   ) {
     const pick = framePickOf({ changeMode, frame, section });
     if (pick.kind === 'section')
       this.pickSection.emit({
         section: pick.section,
-        clicked: frame.id,
+        stays: [frame.id, ...showing],
         components,
         frame: { id: frame.selectId, label: frame.selectLabel },
         ...(inspected && { inspected }),
@@ -3030,11 +3041,11 @@ export class CanvasComponent {
 
   private scrollPhonesTo(
     section: string,
-    { span, device, clicked }: Partial<Pick<SectionReveal, 'span' | 'device' | 'clicked'>> = {},
+    { span, device, stays }: Partial<Pick<SectionReveal, 'span' | 'device' | 'stays'>> = {},
   ) {
     const { reach, pinned } = this.measure();
     const offsets = sectionScrollsOf(this.layout().frames, {
-      clicked,
+      stays,
       section,
       span,
       device,
@@ -3423,7 +3434,7 @@ export class CanvasComponent {
   private scrollToRevealed(asked: RevealRequest, { request, plan }: { request: RevealRequest; plan: SectionPlan }) {
     const { section } = plan;
     const isWanted = () => asked === this.wantedReveal() && (asked !== this.settledReveal || this.awaitsStepped(asked));
-    this.scrollPhonesTo(section, plan.round.length && 'section' in request ? { clicked: request.clicked } : request);
+    this.scrollPhonesTo(section, plan.round.length && 'section' in request ? { stays: request.stays } : request);
     this.bridge()
       ?.sectionRectsOf$(section, {
         retryStale: isWanted,
