@@ -1237,7 +1237,6 @@ export class CanvasFramesComponent {
     return values;
   }
 
-  /** The other frames that show what was clicked at `point` of `frameId`. */
   private framesShowing(frameId: string, { point, element }: { point: { x: number; y: number }; element?: Element }) {
     const from = this.pageSites().find(({ site }) => site.frameId() === frameId);
     const root = from?.site.pageElement();

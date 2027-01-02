@@ -280,7 +280,7 @@ type Reaches = Readonly<Record<string, Readonly<Record<string, SectionReach>>>>;
 const isOfOtherSection = ({ variant, section: changed }: CanvasFrame, section: string) =>
   variant && changed !== undefined && changed !== section;
 
-/** The scroll offsets that show `section`, or its `span` on the frames of `device` where the section is taller than their screen. The frames that `stays` names and a frame the section fills already get none. An alternative that changes another section keeps its own offset. */
+/** The scroll offsets that show `section`, or its `span` on the frames of `device` where the section is taller than their screen. An alternative that changes another section keeps its own offset. */
 export const sectionScrollsOf = (
   frames: readonly CanvasFrame[],
   {
