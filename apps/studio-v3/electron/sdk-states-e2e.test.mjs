@@ -142,6 +142,17 @@ const tablesIn = ({ frame, names }) =>
     ];
   });
 
+/** The states that look different in a table and are not shown with the use at rest: the others leave it. */
+const ALL_HEADS = ['Default', 'Hover', 'Focus', 'Active'];
+const STATE_HEADS = {
+  box: ['Default', 'Focus', 'Active'],
+  underline: ALL_HEADS,
+  fill: ALL_HEADS,
+  'label-mode': ALL_HEADS,
+  variant: ALL_HEADS,
+  'label-position': ALL_HEADS,
+};
+
 for (const [name, { files }] of Object.entries(PRODUCTS))
   test(`${name}: every value of an input stands beside its own hover, focus and active look`, async (t) => {
     const { page, canvas, pick, shot } = await openProduct(t, files);
@@ -155,19 +166,22 @@ for (const [name, { files }] of Object.entries(PRODUCTS))
       async () => {
         tables = await read();
 
-        return tables.length && tables.every(({ heads }) => heads.length >= 4);
+        return tables.length > 1;
       },
-      'the tables',
+      'the finished view',
       30_000,
     );
     await page.waitForTimeout(1500);
     tables = await read();
     await shot(`${name}-values`);
-    for (const { id, heads } of tables)
-      assert.deepEqual(heads.slice(0, 4), ['Default', 'Hover', 'Focus', 'Active'], id);
-    const hovers = tables.flatMap(({ lines }) => lines.map((line) => line[':hover']));
-    assert.ok(new Set(hovers).size > 1, 'a value shows its own hover look');
-    assert.ok(tables.some(({ lines }) => lines.some((line) => line[':hover'] !== line.rest)));
+    const headsOf = (own) => tables.find(({ id }) => id.startsWith(`drawing-sdk-forms/form-field-${own}:`))?.heads;
+    assert.deepEqual(
+      Object.fromEntries(Object.keys(STATE_HEADS).map((own) => [own, headsOf(own)?.slice(0, 4)])),
+      STATE_HEADS,
+    );
+    const hovered = tables.flatMap(({ lines }) => lines.filter((line) => ':hover' in line));
+    assert.ok(new Set(hovered.map((line) => line[':hover'])).size > 1, 'a value shows its own hover look');
+    assert.ok(hovered.some((line) => line[':hover'] !== line.rest));
 
     await pick('Skeleton');
     await waitFor(

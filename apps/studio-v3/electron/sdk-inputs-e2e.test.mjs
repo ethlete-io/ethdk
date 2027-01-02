@@ -138,6 +138,7 @@ for (const [name, cases] of Object.entries(CASES)) {
           JSON.stringify(first) === JSON.stringify(second)
         );
       };
+      await waitFor(async () => (await drawnIn(canvas)).length > 1, `${label}: the finished view`);
       await waitFor(steady, `${label}: the drawn uses`);
       const seen = await page.evaluate(() => {
         window.inputsWatch.disconnect();
