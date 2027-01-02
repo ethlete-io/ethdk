@@ -186,6 +186,8 @@ for (const [name, { files }] of Object.entries(PRODUCTS))
       [],
       'each look of a state that leaves a table stands in another one',
     );
+    const box = tables.find(({ id }) => id.includes('form-field-box'));
+    assert.ok(box && !box.heads.includes('Hover'), 'a column without a look of its own leaves its table');
     const hovered = tables.flatMap(({ lines }) => lines.filter((line) => ':hover' in line));
     assert.ok(new Set(hovered.map((line) => line[':hover'])).size > 1, 'a value shows its own hover look');
     assert.ok(hovered.some((line) => line[':hover'] !== line.rest));
