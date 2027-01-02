@@ -240,7 +240,7 @@ export const productWatchOf = ({
   const readAndEmit = async (key, productId, read, { isAgain = false, stateFor = null, stepsSeen = null } = {}) => {
     const at = run.generation;
     // Taken before the read: a change during it puts another map in place, and this state is not kept.
-    const known = knownStatesOf(productId);
+    let known = knownStatesOf(productId);
     const taken = stepsTaken.get(productId);
     const shownKey = shownPageKeyOf(key, productId);
     const shownBefore = shownPages.get(shownKey);
@@ -249,7 +249,10 @@ export const productWatchOf = ({
     if (copy && !stateFor) {
       const onRead = () => {
         // The end of a replacement is reported only after the read that follows it began.
-        if (latestReads.get(shownKey) === read && watchers.get(folder)?.due.delete(key)) read.tookChange = true;
+        if (latestReads.get(shownKey) !== read || !watchers.get(folder)?.due.delete(key)) return;
+        read.tookChange = true;
+        // This read sees that change and no other read follows it: what it finds is what is kept.
+        known = knownStatesOf(productId);
       };
       await bringShown(productId, { isStopped: () => at !== run.generation, onRead });
       if (at !== run.generation) return;

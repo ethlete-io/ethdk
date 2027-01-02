@@ -566,7 +566,7 @@ test('a pasted picture has an address only once the window can load it from the 
   assert.deepEqual(Object.keys(urls), [pasted]);
 });
 
-const openedPagesOf = async (t) => {
+const openedPagesOf = async (t, options = {}) => {
   const root = await mkdtemp(join(tmpdir(), 'studio-product-watch-'));
   const reads = [];
   let isHeld = false;
@@ -577,13 +577,14 @@ const openedPagesOf = async (t) => {
     emit: (event) => emitted.push(event),
     productFolderOf: (productId) => join(root, productId),
     isWorkedOn: () => false,
-    stateOf: async (_folder, { onRead = () => undefined, ...options }) => {
+    shownCopyOf: options.shownCopyOf?.(root),
+    stateOf: async (_folder, { onRead = () => undefined, ...asked }) => {
       const read = title;
       const stateFor = ({ pageId }) => ({ ...stateOfPage(pageId ?? 'start'), title: read });
       if (isHeld) await new Promise((resolve) => reads.push(resolve));
       onRead(stateFor);
 
-      return stateFor(options);
+      return stateFor(asked);
     },
   });
   t.after(async () => {
@@ -646,3 +647,28 @@ for (const [name, page] of [
     await shown;
     assert.deepEqual(starts().slice(before), [`${page} after`]);
   });
+
+test('a read that takes over a change keeps its state for the next page, and a later change is still read', async (t) => {
+  const { root, watch, reads, starts, hold, retitle } = await openedPagesOf(t, { shownCopyOf: copyIn });
+  const note = join(root, 'shop/note.json');
+  retitle('after');
+  const read = watch.emitStart('chat', 'shop');
+  writeFileSync(note, '{}');
+  await read;
+  await delay(400);
+  hold();
+  const before = starts().length;
+  void watch.openPage('chat', 'shop', 'stock');
+  await delay(20);
+  assert.deepEqual(starts().slice(before), ['stock after']);
+
+  retitle('newest');
+  await writeFile(note, '[]');
+  await delay(50);
+  const shown = watch.openPage('chat', 'shop', 'basket');
+  await delay(20);
+  assert.deepEqual(starts().slice(before), ['stock after']);
+  for (const release of reads) release();
+  await shown;
+  assert.equal(starts().at(-1), 'basket newest');
+});
