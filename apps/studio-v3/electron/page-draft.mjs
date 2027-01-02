@@ -123,7 +123,7 @@ const isRefused = async (root, { dir, id }) => {
  * The template comes last: drawn with the class before it, a new part or pipe has no import and the frame breaks.
  */
 export const withClassHead = async (files, { copy, dir, id, pageId = null }) => {
-  const { freeDesignFilesOf, scaffoldDesignComponent } = await import('./design-component.mjs');
+  const { freeDesignFilesOf, isEmptyClassSource, scaffoldDesignComponent } = await import('./design-component.mjs');
   const design = await mkdtemp(join(tmpdir(), 'studio-v3-draft-'));
   const [html, source] = ['html', 'component.ts'].map((ext) => `${dir}/${id}.${ext}`);
   try {
@@ -139,8 +139,9 @@ export const withClassHead = async (files, { copy, dir, id, pageId = null }) => 
     const head = isSection
       ? null
       : scaffoldDesignComponent(join(root, dir), names, { root, files: freeDesignFilesOf(id) });
-    if (head?.error || head?.isBeingWritten) return null;
+    if (head?.error) return null;
     const written = await readFile(join(root, source), 'utf8');
+    if (isEmptyClassSource(written)) return null;
     if (await readsAhead(String(files.get(html)), written)) return null;
     if (!isSection && (await isRefused(root, { dir, id }))) return null;
     const ordered = new Map([...files].filter(([path]) => path !== html && path !== source));

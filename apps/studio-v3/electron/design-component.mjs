@@ -355,6 +355,9 @@ const missingSetErrorOf = ({ member, id, place }) =>
 
 const WRITE_ATTEMPTS = 5;
 
+/** Whether the class file text `source` is empty, as while a writer is at it. */
+export const isEmptyClassSource = (source) => source?.trim() === '';
+
 /** Writes the Studio-owned head of `<dir>/<files.source>` (see `freeDesignFilesOf`) from its template; the agent's class body stays byte for byte. Writes only when the text changes, never through a symlink and (with `root`) never outside `root`, and never over a file that changed since it was read (it retries on the newer content). A loop may read a member of `passed`, which the class gets from its place on the page; a variant it cannot read or keep comes back as `error`, and one whose source is empty as `isBeingWritten`, its file untouched. */
 export function scaffoldDesignComponent(
   dir,
@@ -395,7 +398,7 @@ export function scaffoldDesignComponent(
       if (existing?.isSymbolicLink()) return { error: `${SOURCE} ist ein Symlink`, written: false };
       const source = existing ? readFileSync(target, 'utf8') : null;
       // Order: a writer empties the file first, so a class written into it now would take the place of theirs.
-      if (body === null && source?.trim() === '') {
+      if (body === null && isEmptyClassSource(source)) {
         return {
           imports: read.imports,
           unknownElements: read.unknownElements,

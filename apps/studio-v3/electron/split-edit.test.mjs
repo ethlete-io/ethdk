@@ -244,6 +244,16 @@ test('an alternative the page cannot take is refused and no file changes', async
   assert.deepEqual(await textsUnder(product), before);
 });
 
+test('an alternative whose class file is empty is refused and no file changes', async (t) => {
+  const product = await openWith(t, { ...alternative(own, 'a', '<h2>Anders</h2>'), [`${own}/a.component.ts`]: ' \n' });
+  const before = await textsUnder(product);
+  await assert.rejects(
+    pick(product, 'a'),
+    /^RefusalError: „A“ lässt sich nicht übernehmen: Die Klasse ist noch leer\.$/u,
+  );
+  assert.deepEqual(await textsUnder(product), before);
+});
+
 test('a section moved up and back leaves page.html byte for byte as it was', async (t) => {
   const product = await openWith(t, {});
   const before = await textsUnder(product);

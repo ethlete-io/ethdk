@@ -13,6 +13,7 @@ import { workerPromptOf } from './layout-fan-out.mjs';
 import { LOGO_PICK, TEST_LIMIT_MS, lastStart, roundOneOf, studioWith, until } from './fixtures/fan-out-studio.mjs';
 import { draftsIn, shownProjectOf, syncShown, takenOf } from './shown-copy.mjs';
 import { currentStateOf, keepState } from './states.mjs';
+import { PRODUCT, writeSplitPage } from './fixtures/split-page.mjs';
 import { chatParserOf } from './stream-json.mjs';
 
 const PAGES = {
@@ -75,6 +76,30 @@ test('a step that brings a new part or pipe has its import in the class, written
   assert.doesNotMatch(before, /AssetUrlPipe|BADGE/u);
   assert.match(after, /imports: \[[^\]]*AssetUrlPipe/u);
   assert.match(after, /imports: \[[^\]]*BADGE_IMPORTS/u);
+});
+
+test('a section draft whose class file is empty gives no state', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-draft-empty-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const copy = join(root, '.ethlete', 'design', 'produkt-a');
+  const dir = 'pages/start/regal-round-1';
+  await writeSplitPage(copy, {
+    ...PRODUCT.files,
+    ...PRODUCT.split,
+    'pages/start/changes.json': JSON.stringify({ asked: ['regal'] }),
+  });
+  const stateOf = (source) =>
+    withClassHead(
+      new Map([
+        [`${dir}/a.json`, '{ "name": "A", "why": "Weil.", "recommended": true }'],
+        [`${dir}/a.css`, ''],
+        [`${dir}/a.html`, '<h2>Neu</h2>'],
+        [`${dir}/a.component.ts`, source],
+      ]),
+      { copy, dir, id: 'a', pageId: 'start' },
+    );
+  assert.ok(await stateOf('export class A {}\n'));
+  assert.equal(await stateOf(''), null);
 });
 
 const EARLY = {

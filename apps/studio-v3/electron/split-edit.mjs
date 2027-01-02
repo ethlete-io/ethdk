@@ -4,7 +4,13 @@ import { basename, join, relative } from 'node:path';
 import { declaredIn } from './baustein-inputs.mjs';
 import { bausteineIn, newComponentOf } from './bausteine.mjs';
 import { ELEMENTS_DIR, drawnCssOf } from './page-files.mjs';
-import { designClassOf, designSourceOf, importPathOf, templateImportsOf } from './design-component.mjs';
+import {
+  designClassOf,
+  designSourceOf,
+  importPathOf,
+  isEmptyClassSource,
+  templateImportsOf,
+} from './design-component.mjs';
 import { relocatedSourceOf } from './free-adopt-imports.mjs';
 import { ownFilesOf, pageFilesOf, sectionRoundDirOf, START_PAGE_ID } from './page.mjs';
 import { refusalOf } from './refusal.mjs';
@@ -133,6 +139,10 @@ export async function pickedSectionOf(
   if (unreadable || component?.error) {
     console.error(`Studio v3: ${roundDir}/${id} is not taken: ${component?.error ?? 'it cannot be read'}`);
     throw refusalOf(`„${name}“ lässt sich nicht übernehmen: Darin steckt ein Fehler.`);
+  }
+  if (isEmptyClassSource(readFileSync(join(folder, roundDir, `${id}.component.ts`), 'utf8'))) {
+    console.error(`Studio v3: ${roundDir}/${id} is not taken: its class file is empty`);
+    throw refusalOf(`„${name}“ lässt sich nicht übernehmen: Die Klasse ist noch leer.`);
   }
   const pagePath = join(folder, ownFilesOf(pageId).html);
   const pageHtml = readFileSync(pagePath, 'utf8');
