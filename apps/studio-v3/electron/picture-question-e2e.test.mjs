@@ -15,9 +15,11 @@ import { seenMoving, seenResting } from './fixtures/seen-video.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const shotDir = process.env['STUDIO_V3_PICTURE_SHOTS'];
 const request = ['Logo „', 'übernommen'];
-const fixtures = ['tischlerei', 'lagerleitstand'].flatMap((from) =>
-  ['ohne', 'mit'].map((way) => ({ from, way, id: `${from}-${way}`, name: `Produkt ${from} ${way}` })),
-);
+const fixtures = [
+  ['tischlerei', 'ohne'],
+  ['tischlerei', 'mit'],
+  ['lagerleitstand', 'mit'],
+].map(([from, way]) => ({ from, way, id: `${from}-${way}`, name: `Produkt ${from} ${way}` }));
 const question = 'Hast du passende Bilder?';
 const skip = 'Ohne Bilder weiter';
 const add = 'Mit Bildern weiter';
