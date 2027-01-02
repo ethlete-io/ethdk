@@ -69,7 +69,7 @@ const givenHeightsOf = (targets: readonly HTMLElement[], renderer: AngularRender
   return heights;
 };
 
-/** Where the page under `host`, drawn whole, first shows the component that `attribute` places, and how wide it is there, and how high when only the page says so; null when it shows none. */
+/** Where the page under `host`, drawn whole, first shows the component that `attribute` places, and how wide it is there, and how high when only the page says so, with the size of each place there, the first one first; null when it shows none. */
 export const drawingPlaceIn = (
   host: HTMLElement,
   { attribute, renderer }: { attribute: string; renderer: AngularRenderer },
@@ -78,14 +78,18 @@ export const drawingPlaceIn = (
   const path = target && pathTo(target);
   const width = target && host.offsetWidth ? widthOf(host, target) : 0;
 
-  const [height] = target ? givenHeightsOf([target], renderer) : [];
-
   if (!path || width <= 0) return null;
-  const widths = [...host.querySelectorAll<HTMLElement>(`[${attribute}]`)]
-    .filter((one) => one.offsetWidth > 0)
-    .map((one) => widthOf(host, one));
+  const others = [...host.querySelectorAll<HTMLElement>(`[${attribute}]`)].filter(
+    (one) => one !== target && one.offsetWidth > 0,
+  );
+  const widths = [width, ...others.map((one) => widthOf(host, one))];
+  const heights = givenHeightsOf([target, ...others], renderer);
+  const all = widths.map((one, at) => ({ width: one, ...(heights[at] && { height: heights[at] }) }));
+  const places = all.filter(
+    (one, at) => all.findIndex(({ width, height }) => width === one.width && height === one.height) === at,
+  );
 
-  return { path, width, widths: [...new Set(widths)], ...(height && { height }) };
+  return { path, ...places[0], width, places };
 };
 
 /** The width in px of the screen the drawing in `host` names as the one it is seen on; null for that of its device. */

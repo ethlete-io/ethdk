@@ -1,7 +1,7 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { CanvasFrame, SectionReach } from './canvas-layout';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { ProductDataSet } from './studio-state';
+import type { ProductDataSet, SizeAtPlace } from './studio-state';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { FreeSectionDevice, FrameSectionsRead, FreeSectionMeta } from '../canvas/free-page-frame';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
@@ -562,6 +562,14 @@ const sourcePlaceOf = (value: unknown): SourcePlace | null => {
   return file === null || offset === null ? null : { file, offset };
 };
 
+const sizeAtPlaceOf = (value: unknown): SizeAtPlace | null => {
+  const place = plainOf(value);
+  const width = sizeOf(place?.['width']);
+  const height = sizeOf(place?.['height']);
+
+  return width ? { width, ...(height && { height }) } : null;
+};
+
 const drawnOf = (value: unknown): SdkDrawn | null => {
   const drawn = plainOf(value);
   const key = textOf(drawn?.['key']);
@@ -575,7 +583,11 @@ const drawnOf = (value: unknown): SdkDrawn | null => {
   const height = sizeOf(place?.['height']);
   const path = listOf(place?.['path'], sourcePlaceOf);
 
-  return width === null || !path ? null : { key, settings, place: { path, width, ...(height && { height }) } };
+  const places = place?.['places'] === undefined ? undefined : listOf(place['places'], sizeAtPlaceOf);
+
+  return width === null || !path || places === null
+    ? null
+    : { key, settings, place: { path, width, ...(height && { height }), ...(places && { places }) } };
 };
 
 const sectionBoxOf = (value: unknown): SectionBox | null => {

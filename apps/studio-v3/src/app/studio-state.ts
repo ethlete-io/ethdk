@@ -802,16 +802,19 @@ export type Steps = Record<StepDirection, boolean> & {
 };
 
 /** Where a component was first seen on the pages: `path` leads from the page to its element, `width` is the measured one in px, `height` too where something in the component has none without it. */
-export type PlaceSize = Pick<DrawingPlace, 'width' | 'height' | 'widths'>;
+export type PlaceSize = Pick<DrawingPlace, 'width' | 'height' | 'places'>;
+
+/** How wide the page makes a component in one place, and how high where the component has no height without it. */
+export type SizeAtPlace = { width: number; height?: number };
 
 export type DrawingPlace = {
   component: string;
   page: string;
   device: 'desktop' | 'phone';
   width: number;
-  /** How wide each use on the page is that shows. */
-  widths?: number[];
   height?: number;
+  /** The size of each use on the page that shows, this one first. */
+  places?: SizeAtPlace[];
   path: SourcePlace[];
   stand?: string;
 };

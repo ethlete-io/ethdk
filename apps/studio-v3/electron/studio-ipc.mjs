@@ -1800,12 +1800,12 @@ export function registerStudioIpc({
     },
     'component:place': async (
       _event,
-      { key, productId, component, page, device, width, widths, height, path, stand },
+      { key, productId, component, page, device, width, height, places, path, stand },
     ) => {
       const folder = productFolderOf(productId);
       const shown = join(designRootOf(shownProject()), productId);
       const { isDrawnByAgent, placeDrawingIn } = await import('./bausteine.mjs');
-      const isDrawn = placeDrawingIn([shown, folder], component, { page, device, width, widths, height, path, stand });
+      const isDrawn = placeDrawingIn([shown, folder], component, { page, device, width, height, places, path, stand });
 
       return async () => {
         if (isDrawn && isDrawnByAgent(shown, component))

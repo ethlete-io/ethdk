@@ -89,9 +89,9 @@ const takesPlaceOf = (part) => part.drawings.some(({ isSizedByPlace }) => isSize
 const placeSizeOf = (folder, part, stand) => {
   const place = takesPlaceOf(part) ? drawingPlaceOf(folder, part.id.slice(OWN_PART.length))?.place : undefined;
   if (!place || place.stand !== stand) return undefined;
-  const { width, height, widths } = place;
+  const { width, height, places } = place;
 
-  return { width, height, widths };
+  return { width, height, places };
 };
 
 /** What the picture of the drawings of `part` depends on, as one hash. The answers live as long as the process, so its SDK build is the same for all. */

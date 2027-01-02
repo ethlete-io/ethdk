@@ -104,6 +104,22 @@ test('a measure message keeps finite numbers and string lists, and drops any oth
   }
 });
 
+test('a measured component keeps the size of each of its places, and a broken one refuses the message', () => {
+  const drawnWith = (places) => {
+    const place = { path: [{ file: 'pages/start/page.html', offset: 4 }], width: 548, height: 570, places };
+    const drawn = { a: { key: 'k', settings: null, place } };
+
+    return canvasMessageOf({
+      kind: 'measure',
+      revision: 0,
+      measure: { heights: {}, sectionTops: {}, pinned: {}, sections: {}, reach: {}, drawn },
+    });
+  };
+  const places = [{ width: 548, height: 570 }, { width: 109.59375 }];
+  assert.deepEqual(drawnWith(places)?.measure.drawn.a.place.places, places);
+  for (const bad of [[{ width: 0 }], [{ width: '9' }], [{}], {}, null]) assert.equal(drawnWith(bad), null);
+});
+
 test('an answer needs a whole id; its payload is checked by the query that asked', () => {
   assert.deepEqual(canvasMessageOf({ kind: 'answer', revision: 0, id: 3, answer: 'x' }), {
     kind: 'answer',

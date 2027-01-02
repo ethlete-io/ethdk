@@ -549,10 +549,11 @@ export const drawComponentsIn = (folder, components) => {
 export const placeDrawingIn = (folders, component, place) => {
   if (!DEVICES.includes(place.device) || !(Number.isFinite(place.width) && place.width > 0))
     throw new Error('Eine Zeichnung braucht ein Gerät und eine Breite.');
-  if (place.height !== undefined && !(Number.isFinite(place.height) && place.height > 0))
-    throw new Error('Die Höhe einer Zeichnung ist eine Zahl über 0.');
-  if (place.widths?.some((width) => !(Number.isFinite(width) && width > 0)))
-    throw new Error('Jede Breite einer Zeichnung ist eine Zahl über 0.');
+  const isSize = (size) => Number.isFinite(size) && size > 0;
+  for (const { width, height } of [place, ...(place.places ?? [])]) {
+    if (!isSize(width)) throw new Error('Jede Breite einer Zeichnung ist eine Zahl über 0.');
+    if (height !== undefined && !isSize(height)) throw new Error('Die Höhe einer Zeichnung ist eine Zahl über 0.');
+  }
   const [folder] = folders;
   const bausteine = bausteineIn(folder, basename(folder));
   const baustein = bausteine.find((one) => partIdOf(one) === component);

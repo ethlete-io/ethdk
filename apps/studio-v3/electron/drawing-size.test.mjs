@@ -72,14 +72,38 @@ test('a component takes a height only where the page gives it one, also as the d
   for (const one of ['p', 'button']) assert.deepEqual(styleOf(one), sizeOf(320, { height: '160px' }));
 });
 
-test('a drawing keeps the width another place of the component gives, and no other', () => {
-  const html = '<div data-drawing="Schmal" style="width: 358px"><p studio-component-preis></p></div>';
-  const { size, styleOf } = pageOf(html);
-  size({ width: 620, height: 40, widths: [620, 357.5] });
-  assert.deepEqual([styleOf('div'), styleOf('p')], [{ width: '358px' }, {}]);
+const NARROW_AND_WIDE = {
+  width: 548,
+  height: 570,
+  places: [{ width: 548, height: 570 }, { width: 118 }, { width: 300, height: 90 }],
+};
 
-  size({ width: 620, widths: [620] });
-  assert.deepEqual([styleOf('div'), styleOf('p')], [AROUND, sizeOf(620)]);
+test('a drawing takes the whole place whose width is nearest to the written one, wherever that is written', () => {
+  for (const [written, width, height] of [
+    [120, 118],
+    [640, 548, 570],
+    [210, 300, 90],
+    [209, 118],
+    [424, 548, 570],
+  ]) {
+    const more = height ? { height: `${height}px` } : {};
+    const around = pageOf(`<div data-drawing="Um" style="width: ${written}px"><p studio-component-preis></p></div>`);
+    around.size(NARROW_AND_WIDE);
+    assert.deepEqual(around.styleOf('p'), sizeOf(width, more), `${written} around`);
+    const own = pageOf(`<p data-drawing="Selbst" studio-component-preis style="width: ${written}px"></p>`);
+    own.size(NARROW_AND_WIDE);
+    assert.deepEqual(own.styleOf('p'), sizeOf(width, more), `${written} itself`);
+  }
+});
+
+test('a drawing with no written width takes the first place, and with one place that one', () => {
+  const none = pageOf('<div data-drawing="Frei"><p studio-component-preis></p></div>');
+  none.size(NARROW_AND_WIDE);
+  assert.deepEqual(none.styleOf('p'), sizeOf(548, { height: '570px' }));
+
+  const one = pageOf('<div data-drawing="Schmal" style="width: 120px"><p studio-component-preis></p></div>');
+  one.size({ width: 620, places: [{ width: 620 }] });
+  assert.deepEqual(one.styleOf('p'), sizeOf(620));
 });
 
 test('each cell of a table sizes its own component, the table and what stands in no drawing stay', () => {

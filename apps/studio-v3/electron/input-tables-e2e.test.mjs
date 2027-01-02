@@ -596,6 +596,76 @@ for (const [name, { files, widths, heights }] of Object.entries(PLACED))
     },
   );
 
+const NARROW_AND_WIDE = {
+  shop: {
+    id: 'plakat',
+    tag: 'li',
+    files: {
+      'pages/start/page.html':
+        '<main data-section="regal" data-name="Regal"><ul class="gross"><li studio-component-plakat text="Ernte"></li></ul><ul class="klein"><li studio-component-plakat text="Huila"></li><li studio-component-plakat text="Yirga"></li></ul></main>',
+      'pages/start/page.css':
+        'ul { display: flex; margin: 0; padding: 0; list-style: none; } .gross { height: 260px; } .gross > li { width: 560px; } .klein { height: 180px; } .klein > li { width: 110px; }',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...placedPartOf('plakat', {
+        tag: 'li',
+        html: '<b>{{ text() }}</b>',
+        css: ':host { position: relative; } b { position: absolute; inset: 0; background: white; }',
+      }),
+    },
+    sizes: { Eng: [110, 180], Weit: [560, 260], Ohne: [560, 260] },
+  },
+  verein: {
+    id: 'meldung',
+    tag: 'button',
+    files: {
+      'pages/start/page.html':
+        '<section data-section="tafel" data-name="Tafel"><div class="zeile"><button studio-component-meldung type="button" text="Training"></button></div><div class="spalte"><button studio-component-meldung type="button" text="Spiel"></button></div></section>',
+      'pages/start/page.css':
+        '.zeile, .spalte { display: flex; width: 500px; } .spalte { width: 140px; } button { flex: 1; }',
+      'pages/start/page.component.ts': 'export class Seite {}',
+      ...placedPartOf('meldung', { tag: 'button', css: ':host { padding: 12px 0; background: gold; }' }),
+    },
+    sizes: { Eng: [140], Weit: [500], Ohne: [500] },
+  },
+};
+
+for (const [name, { id, tag, files, sizes }] of Object.entries(NARROW_AND_WIDE))
+  test(
+    `${name}: a drawing of the agent takes the place whose width is nearest to the one it wrote`,
+    { timeout: 300_000 },
+    async (t) => {
+      const drawing = (text, style) =>
+        `<div data-drawing="${text}"${style}><${tag} studio-component-${id} text="${text}"></${tag}></div>\n`;
+      const { canvas, pick, shot } = await openProduct(t, {
+        ...files,
+        [`components/${id}/${id}.drawings.html`]:
+          drawing('Eng', ' style="width: 130px"') + drawing('Weit', ' style="width: 640px"') + drawing('Ohne', ''),
+      });
+      await pick(id);
+      let last = null;
+      await waitFor(
+        async () => {
+          last = await canvas()
+            .locator(`[data-frame-box^="drawing-${id}-"] [data-ready] [studio-component-${id}]`)
+            .evaluateAll((all) =>
+              all
+                .filter((one) => one.checkVisibility({ checkOpacity: true, visibilityProperty: true }))
+                .map((one) => [one.textContent.trim(), one.offsetWidth, one.offsetHeight]),
+            );
+
+          return Object.entries(sizes).every(([text, [width, height]]) => {
+            const shown = last.filter((one) => one[0] === text);
+
+            return shown.length && shown.every((one) => one[1] === width && one[2] === (height ?? one[2]));
+          });
+        },
+        'each drawing at its nearest place',
+        30_000,
+      ).catch(() => assert.fail(JSON.stringify(last)));
+      await shot(`input-tables-nearest-${name}`);
+    },
+  );
+
 const switchOf = (id, css) => ({
   [`components/${id}/${id}.json`]: JSON.stringify({ name: id, tag: 'button' }),
   [`components/${id}/${id}.html`]: '{{ text() }}@if (neu()) {<b>neu</b>}',

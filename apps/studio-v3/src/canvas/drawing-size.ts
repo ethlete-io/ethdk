@@ -2,7 +2,7 @@
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
 import type { AngularRenderer } from '@ethlete/core';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { PlaceSize } from '../app/studio-state';
+import type { SizeAtPlace, PlaceSize } from '../app/studio-state';
 
 const SIZED = [
   'box-sizing',
@@ -16,7 +16,10 @@ const SIZED = [
 ];
 const writtenBySize = new WeakMap<HTMLElement, Readonly<Record<string, string>>>();
 
-/** Makes the component that `attribute` places in each drawing of the agent under `host`, in a table the one in every cell, as wide as its place on a page, and as high where only the page gives it a height. A width another place gives stays. */
+const nearestTo = (width: number, places: readonly SizeAtPlace[]) =>
+  places.reduce((best, one) => (Math.abs(one.width - width) < Math.abs(best.width - width) ? one : best));
+
+/** Makes the component that `attribute` places in each drawing of the agent under `host`, in a table the one in every cell, as wide as its place on a page, and as high where only the page gives it a height. With several places each drawing takes the one nearest to the width the agent wrote, without a written width the first. */
 export const sizeByPlaceIn = (
   host: HTMLElement,
   { attribute, place, renderer }: { attribute: string; place: PlaceSize | undefined; renderer: AngularRenderer },
@@ -39,10 +42,10 @@ export const sizeByPlaceIn = (
     for (const name of SIZED) renderer.setCssProperty(one, name, written[name] || null);
     renderer.setCssProperty(one, 'transition-property', 'none');
   }
-  const { width, height, widths = [] } = place ?? {};
-  for (const way of width ? ways : []) {
+  for (const way of place ? ways : []) {
     const drawn = way.map((one) => one.style.width).find((one) => one.endsWith('px'));
-    if (drawn && widths.some((one) => Math.abs(one - parseFloat(drawn)) <= 1)) continue;
+    const { width, height } =
+      (drawn && place?.places?.length && nearestTo(parseFloat(drawn), place.places)) || place || {};
     for (const [at, one] of way.entries()) {
       renderer.setCssProperty(one, 'max-width', 'none');
       renderer.setCssProperty(one, 'width', at ? 'min-content' : `${width}px`);
