@@ -387,6 +387,79 @@ test('the component that is opened is compared before all that wait, until then 
   assert.ok(told[1].parts.drei);
 });
 
+test('a comparison that runs is kept while files of other parts change', async (t) => {
+  const { folder, part, state } = productOf(t);
+  const answered = [];
+  const inPicture = [];
+  const { warm, alikeOf } = alikeWith([], {
+    renderSdkPart: async () => {
+      inPicture.shift()?.();
+
+      return STEADY;
+    },
+    onAnswer: ({ part: id }) => answered.push(id),
+  });
+  let again;
+  inPicture.push(() => (again = warm(folder, { ...state })));
+  await warm(folder, state);
+  assert.deepEqual(answered, [part.id]);
+  assert.ok(alikeOf(folder, part));
+  await again;
+  assert.deepEqual(answered, [part.id]);
+});
+
+test('a component that is opened waits for one picture of a comparison that runs, not for all of it', async (t) => {
+  const { folder, part, state } = productOf(t);
+  state.pages[0].page.sdkParts = ['eins', 'zwei'].map((id) => ({ ...part, id }));
+  const drawn = [];
+  const { warm, open } = alikeWith([], {
+    renderSdkPart: async (_state, _page, { id }) => {
+      drawn.push(id);
+      if (drawn.length === 1) open(basename(folder), 'zwei');
+
+      return STEADY;
+    },
+  });
+  await warm(folder, state);
+  assert.deepEqual(drawn.slice(0, 5), ['eins', 'zwei', 'zwei', 'eins', 'eins']);
+});
+
+test('a component whose view is closed waits like all others, also behind one of a product opened later', async (t) => {
+  const [first, second] = [productOf(t), productOf(t)];
+  const order = async (steps) => {
+    const answered = [];
+    const { warm, open } = alikeWith([STEADY], { onAnswer: ({ part: id }) => answered.push(id) });
+    const named = ({ part, state }, ids) => {
+      const [{ page }] = state.pages;
+
+      return { ...state, pages: [{ page: { ...page, sdkParts: ids.map((id) => ({ ...part, id })) } }] };
+    };
+    const runs = [warm(first.folder, named(first, ['eins', 'zwei', 'drei']))];
+    steps({ open, runs, later: () => warm(second.folder, named(second, ['vier', 'acht'])) });
+    await Promise.all(runs);
+    for (let left = 200; answered.length < 3 + 2 * (runs.length - 1) && left; left--)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+    return answered;
+  };
+  const [one, two] = [first, second].map(({ folder }) => basename(folder));
+  assert.deepEqual(
+    await order(({ open }) => {
+      open(one, 'drei');
+      open(one, null);
+    }),
+    ['eins', 'zwei', 'drei'],
+  );
+  assert.deepEqual(
+    await order(({ open, runs, later }) => {
+      open(one, 'drei');
+      runs.push(later());
+      open(two, 'acht');
+    }),
+    ['acht', 'vier', 'eins', 'zwei', 'drei'],
+  );
+});
+
 test('a value beside its states leaves only when it looks like the component at rest in every one', () => {
   const values = {
     'fuge=eng': { rest: 10, ':hover': 20, ':active': 10 },

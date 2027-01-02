@@ -2178,7 +2178,7 @@ export class StudioShellComponent {
       const own = this.aloneComponent()?.id;
       const sdk = this.aloneSdkValue();
       const part = own ? `own:${own}` : sdk && sdkPartIdOf(sdk);
-      if (productId && part) this.bridge.openComponent(productId, part);
+      if (productId) this.bridge.openComponent(productId, part || null);
     });
     effect(() => {
       const project = this.project();

@@ -247,7 +247,7 @@ class StudioBridge {
     );
   }
 
-  public openComponent(productId: string, part: string) {
+  public openComponent(productId: string, part: string | null) {
     void this.api?.openComponent({ productId, part });
   }
 

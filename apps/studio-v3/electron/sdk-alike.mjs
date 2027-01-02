@@ -702,7 +702,9 @@ export const sdkAlikeOf = ({
   const answers = new Map();
   const runs = new Map();
   const firstUses = new Map();
-  const opened = new Map();
+  const unstarted = new Set();
+  let opened = null;
+  const unsteady = new Map();
   let wake = () => undefined;
   let last = Promise.resolve();
   let frames = 0;
@@ -728,9 +730,9 @@ export const sdkAlikeOf = ({
   };
 
   /** The equal rows and the homes of the drawings, null without a steady picture. */
-  const foundIn = async (folder, one) => {
+  const foundIn = async (folder, one, isReady) => {
     const { part } = one;
-    const shots = await steadyShotsOf(folder, one);
+    const shots = await steadyShotsOf(folder, one, isReady);
     if (!shots) return null;
     const views = one.viewed.map(({ id, attribute, drawings = [] }) => ({
       id,
@@ -769,7 +771,7 @@ export const sdkAlikeOf = ({
   };
 
   /** Whether `one` needs a later try. */
-  const compare = async (folder, one, { isCurrent, isLastTry }) => {
+  const compare = async (folder, one, isOvertaken) => {
     const { part } = one;
     if (!part.drawings.some((drawing) => rowCountOf(folder, drawing))) return false;
     const place = placeSizeOf(folder, part, placeStandOf(folder));
@@ -777,14 +779,25 @@ export const sdkAlikeOf = ({
     const key = pictureKeyOf(folder, part);
     if (answers.get(heldKey(folder, part))?.key === key) return false;
     const startedAt = performance.now();
-    const found = await foundIn(folder, { ...one, part: { ...part, ...(place && { place }) } }).catch((error) => {
-      if (error.isGivenUp) throw error;
+    const isReady = () => {
+      if (isOvertaken()) throw Object.assign(new Error('another component was opened'), { isGivenUp: true });
 
-      return null;
-    });
+      return true;
+    };
+    const found = await foundIn(folder, { ...one, part: { ...part, ...(place && { place }) } }, isReady).catch(
+      (error) => {
+        if (error.isGivenUp) throw error;
+
+        return null;
+      },
+    );
     // Order: read again after the pictures, a file written during them belongs to another one.
-    if (!isCurrent() || pictureKeyOf(folder, part) !== key) return false;
-    if (!found && !isLastTry) return true;
+    if (!runs.has(folder) || pictureKeyOf(folder, part) !== key) return false;
+    if (!found && unsteady.get(heldKey(folder, part)) !== key) {
+      unsteady.set(heldKey(folder, part), key);
+
+      return true;
+    }
     const rows = found?.rows ?? null;
     answers.set(heldKey(folder, part), { ...found, key, rows });
     onAnswer({ part: part.id, rows, ms: Math.round(performance.now() - startedAt) });
@@ -967,7 +980,8 @@ export const sdkAlikeOf = ({
 
   /** Resolves with the next component to compare: the one that is open as soon as no render is waited for, else the first one after a pause. */
   const nextOf = async (folder, due, isCurrent) => {
-    const openOne = () => due.findIndex(({ part }) => part.id === opened.get(basename(folder)));
+    const openOne = () =>
+      opened?.productId === basename(folder) ? due.findIndex(({ part }) => part.id === opened.id) : -1;
     for (let isPaused = false; isCurrent(); isPaused = true) {
       const at = openOne();
       if (!isBusy() && (at >= 0 || isPaused)) return due.splice(Math.max(at, 0), 1)[0];
@@ -979,6 +993,12 @@ export const sdkAlikeOf = ({
 
     return null;
   };
+
+  /** Whether the component that is open belongs to another product whose run has not started. */
+  const isBehindOpened = (folder) =>
+    !!opened &&
+    opened.productId !== basename(folder) &&
+    [...unstarted].some((other) => basename(other) === opened.productId);
 
   /** Starts on what has no answer yet and throws an older run of the product away. `folder` is the one the files of `state` lie in. */
   const warm = (folder, state) => {
@@ -1001,7 +1021,6 @@ export const sdkAlikeOf = ({
       ...one,
       viewed: [...all, ...components],
       state: shown,
-      isLastTry: false,
     }));
     const waiting = new Set(
       all.flatMap((part) =>
@@ -1012,13 +1031,17 @@ export const sdkAlikeOf = ({
       ),
     );
     tellLeaving(folder, all, waiting);
-    last = last.then(async () => {
+    unstarted.add(folder);
+    const goesOn = () => isCurrent() && !isBehindOpened(folder);
+    const isOvertaken = () =>
+      isBehindOpened(folder) ||
+      (opened?.productId === basename(folder) && due.some(({ part }) => part.id === opened.id));
+    const work = async () => {
       while (due.length) {
-        const one = await nextOf(folder, due, isCurrent);
+        const one = await nextOf(folder, due, goesOn);
         if (!one) return;
         try {
-          if (await compare(folder, one, { isCurrent, isLastTry: one.isLastTry }))
-            due.push({ ...one, isLastTry: true });
+          if (await compare(folder, one, isOvertaken)) due.push(one);
           else if (isCurrent()) {
             waiting.delete(one.part.id);
             tellLeaving(folder, all, waiting);
@@ -1030,9 +1053,9 @@ export const sdkAlikeOf = ({
       const chosen = [];
       const unchosen = [...parts.values()].map((one) => ({ ...one, state: shown }));
       for (const one of unchosen) {
-        if (!isCurrent()) break;
+        if (!goesOn()) break;
         try {
-          chosen.push(...(await chooseUses(folder, one, { isCurrent })));
+          chosen.push(...(await chooseUses(folder, one, { isCurrent: goesOn })));
         } catch (error) {
           if (error.isGivenUp) unchosen.push(one);
           else console.error(`Studio v3: the uses of ${one.part.id} cannot be compared: ${error.message}`);
@@ -1041,14 +1064,20 @@ export const sdkAlikeOf = ({
       if (chosen.length) return onUses(folder, chosen);
       const undrawn = [...parts.values()].map((one) => ({ ...one, state: shown }));
       for (const one of undrawn) {
-        if (!isCurrent()) return;
-        const hasPairs = await drawPairs(folder, one, { isCurrent }).catch((error) => {
+        if (!goesOn()) return;
+        const hasPairs = await drawPairs(folder, one, { isCurrent: goesOn }).catch((error) => {
           if (error.isGivenUp) undrawn.push(one);
 
           return false;
         });
         if (hasPairs && isCurrent()) tellLeaving(folder, all);
       }
+    };
+    last = last.then(async () => {
+      if (isCurrent()) unstarted.delete(folder);
+      await work();
+      // Order: not awaited, the new run waits for this one.
+      if (isCurrent() && isBehindOpened(folder)) void warm(folder, state);
     });
 
     return last;
@@ -1071,9 +1100,9 @@ export const sdkAlikeOf = ({
 
     return run && warm(folder, run.state);
   };
-  /** Puts the comparison of the component `id` of a product in front of all that wait. */
+  /** Puts the comparison of the component `id` of a product in front of all that wait; without an `id` none is open any more. */
   const open = (productId, id) => {
-    opened.set(productId, id);
+    opened = id ? { productId, id } : null;
     wake();
   };
   const stop = () => runs.clear();
