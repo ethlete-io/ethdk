@@ -237,7 +237,7 @@ export const productWatchOf = ({
       choice.resolve();
     }
   };
-  const readAndEmit = async (key, productId, read, { isAgain = false, stateFor = null } = {}) => {
+  const readAndEmit = async (key, productId, read, { isAgain = false, stateFor = null, stepsSeen = null } = {}) => {
     const at = run.generation;
     // Taken before the read: a change during it puts another map in place, and this state is not kept.
     const known = knownStatesOf(productId);
@@ -262,7 +262,10 @@ export const productWatchOf = ({
     const onRead = (readStateFor) => (known.stateFor = readStateFor);
     const readState = () =>
       stateFor ? stateFor(pageOptions) : stateOf(copy?.folder ?? folder, { ...pageOptions, onRead });
-    const readShown = async () => ({ drawn: await readState(), steps: await stepsOf(productId, copy?.folder) });
+    const readShown = async () => ({
+      drawn: await readState(),
+      steps: stepsSeen ?? (await stepsOf(productId, copy?.folder)),
+    });
     const { drawn, steps: found } = await (copy ? readWhole(copy.folder, readShown) : readShown());
     const state = copy ? copy.toProduct(drawn) : drawn;
     if (at !== run.generation) return;
@@ -354,9 +357,12 @@ export const productWatchOf = ({
       void emitStart(key, productId, { isPageSwitch: true }).catch((error) =>
         tellFailure(emit, key, MAYBE_OUTDATED, error),
       );
-    if (!isUnchanged || (!shown && !known?.stateFor)) return emitStart(key, productId, { isPageSwitch: true });
+    if (!isUnchanged) return emitStart(key, productId, { isPageSwitch: true });
     if (!shown) {
-      await emitStart(key, productId, { isPageSwitch: true, stateFor: known.stateFor });
+      const stepsSeen = shownState(key, productFolderOf(productId))?.steps;
+      if (!known?.stateFor && !stepsSeen) return emitStart(key, productId, { isPageSwitch: true });
+      // Ordering: read anew, the steps wait for a state that is being kept, and the page with them.
+      await emitStart(key, productId, { isPageSwitch: true, stateFor: known?.stateFor, stepsSeen });
       correct();
       return;
     }

@@ -1,10 +1,13 @@
 import './fixtures/agent-free-path.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { CASE, until } from './fixtures/names-turn-studio.mjs';
 import { begun, pageFilesOf } from './fixtures/state-steps-studio.mjs';
+import { keepState } from './states.mjs';
 
 const CONTENT = 'pages/team/content.html';
 
@@ -68,4 +71,48 @@ test('undo, redo and the way back show the page that changed, not the one the me
   await studio.turn('allein', added);
   await show('neu');
   assert.deepEqual(await pagesAfter(() => studio.call('state:undo')), ['start'], 'no page left that changed');
+});
+
+test('a page opens with the steps the window has while a state is still being kept', async (t) => {
+  const studio = await begun(t, CASE);
+  await studio.pickPage();
+  await until(studio.isNamed, 'the names');
+  await studio.turn('seiten', { ...pageFilesOf('team', CASE.further), ...pageFilesOf('weitere', CASE.further) });
+  await studio.settled();
+  await delay(1000);
+  const { steps } = studio.events.findLast((event) => event.steps);
+  assert.equal(steps.undo, true);
+
+  const kept = Promise.withResolvers();
+  const reached = Promise.withResolvers();
+  const { rename } = fs;
+  fs.rename = async (from, to) => {
+    if (String(to) === join(studio.dir, 'history.json')) {
+      reached.resolve();
+      await kept.promise;
+    }
+
+    return rename(from, to);
+  };
+  syncBuiltinESMExports();
+  t.after(() => {
+    kept.resolve();
+    fs.rename = rename;
+    syncBuiltinESMExports();
+  });
+  const keeping = keepState(studio.dir, studio.folder, { ids: ['spaet'] });
+  await reached.promise;
+  studio.events.length = 0;
+  const opened = studio.call('page:show', { pageId: 'weitere' }).then(() => 'opened');
+  const result = await Promise.race([opened, delay(10_000, 'waits', { ref: false })]);
+  const starts = studio.events.filter(({ type }) => type === 'start');
+  kept.resolve();
+  await Promise.all([keeping, opened]);
+  await studio.settled();
+
+  assert.equal(result, 'opened');
+  assert.deepEqual(
+    starts.map((start) => ({ pageId: start.pageId, steps: start.steps })),
+    [{ pageId: 'weitere', steps }],
+  );
 });
