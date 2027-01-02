@@ -836,6 +836,80 @@ for (const [name, { id, tag, section, files, edit, widths }] of Object.entries(M
     },
   );
 
+const ALIKE_AT_PLACE = {
+  shop: {
+    id: 'angebot',
+    tag: 'article',
+    files: {
+      ...PLACED.shop.files,
+      ...placedPartOf('angebot', {
+        tag: 'article',
+        html: '<b [class]="art()">{{ text() }}</b>',
+        css: ':host { display: block; container-type: inline-size; } b { display: block; padding: 20px; background: white; } @container (min-width: 300px) { .leise, .gleich { background: rgb(90, 90, 90); } } @container (max-width: 299px) { .gleich { background: rgb(20, 90, 20); } }',
+      }),
+      'components/angebot/angebot.component.ts':
+        "export class Teil { public text = input.required<string>(); public art = input<'voll' | 'leise' | 'gleich'>('voll'); }",
+    },
+    other: 'marke',
+    note: 'Leise = Gleich',
+    rows: ['Leise'],
+  },
+  verein: {
+    id: 'meldung',
+    tag: 'button',
+    files: {
+      ...PLACED.verein.files,
+      ...placedPartOf('meldung', {
+        tag: 'button',
+        html: '<b>{{ text() }}</b><i [class]="lage()">!</i>',
+        css: ':host { container-type: inline-size; padding: 12px 0; background: gold; } i { display: none; } @container (min-width: 200px) { .dringend { display: inline-block; width: 60px; background: crimson; } } @container (max-width: 199px) { .offen { display: inline-block; width: 30px; background: navy; } }',
+      }),
+      'components/meldung/meldung.component.ts':
+        "export class Teil { public text = input.required<string>(); public lage = input<'ruhig' | 'dringend' | 'offen'>('ruhig'); }",
+    },
+    other: 'stand',
+    note: 'Ruhig · Anders = Offen',
+    rows: ['Ruhig · Anders', 'Dringend'],
+  },
+};
+
+for (const [name, { id, tag, files, other, note, rows }] of Object.entries(ALIKE_AT_PLACE))
+  test(
+    `${name}: rows are one where they look the same at the place, not at the width the agent wrote`,
+    { timeout: 300_000 },
+    async (t) => {
+      const { canvas, pick, shot, output } = await openProduct(t, {
+        ...files,
+        [`components/${id}/${id}.drawings.html`]: drawnAlone(id, tag),
+      });
+      await pick(id);
+      await waitFor(() => output().includes(`sdk-alike {"part":"own:${id}"`), 'the compared table', 120_000);
+      await pick(other);
+      await pick(id);
+      const seen = () =>
+        canvas()
+          .locator('[data-frame-box*="-use-inputs-"] [data-drawing]')
+          .evaluateAll((drawings) =>
+            drawings
+              .filter((one) => one.checkVisibility())
+              .map((one) => ({
+                notes: one.dataset.useAlso?.split('\n') ?? [],
+                rows: [...one.querySelectorAll('[data-use-line]')]
+                  .filter((line) => line.checkVisibility())
+                  .map((line) => line.querySelector('th').textContent),
+              })),
+          );
+      let last = null;
+      await waitFor(
+        async () => (last = await seen()).some(({ notes }) => notes.includes(note)),
+        'the note',
+        30_000,
+      ).catch(() => assert.fail(JSON.stringify([last, output().match(/sdk-alike .*/gu)])));
+      await shot(`input-tables-alike-at-place-${name}`);
+      assert.deepEqual(last.at(-1).rows, rows);
+    },
+  );
+
 const switchOf = (id, css) => ({
   [`components/${id}/${id}.json`]: JSON.stringify({ name: id, tag: 'button' }),
   [`components/${id}/${id}.html`]: '{{ text() }}@if (neu()) {<b>neu</b>}',
