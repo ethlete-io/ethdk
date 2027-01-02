@@ -125,7 +125,7 @@ import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-
 import { watchMoves } from './marked-motion';
 import { injectCanvasZoom } from './canvas-zoom';
 import { drawingPlaceIn, drawingScreenIn, keepRoomIn, keepWidthIn, openDrawingIn } from './drawing-place';
-import { sizeByPlaceIn } from './drawing-size';
+import { carryWrittenSizes, sizeByPlaceIn } from './drawing-size';
 import { EndlessMotions, inClockOf, keepRealTime, PageClock } from './page-clock';
 import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
@@ -1387,11 +1387,13 @@ export class DesignComponentSiteComponent {
    * template in place, and the browser forgets a forced state with the element that had it.
    */
   private makeTwin() {
-    if (this.isTwinAlike()) return;
+    const host = this.host().nativeElement;
     const twin = this.otherHost();
+    if (this.isTwinAlike()) return carryWrittenSizes(host, twin);
     this.renderer.setAttribute(twin, 'inert', '');
     this.renderer.setStyle(twin, { opacity: '0', position: 'absolute', top: '0', left: '0' });
-    twin.replaceChildren(...stillCopyOf(this.host().nativeElement, this.renderer));
+    twin.replaceChildren(...stillCopyOf(host, this.renderer));
+    carryWrittenSizes(host, twin);
     this.frames.tellStates();
   }
 
@@ -1424,10 +1426,26 @@ export class DesignComponentSiteComponent {
   private showTwin() {
     const twin = this.otherHost();
     if (this.kept || !twin.childElementCount || !areStatesForced(twin)) return;
+    this.sizeByPlace(twin);
     this.kept = { ref: null, endClock: null };
     this.keptMark.set('');
     this.renderer.setStyle(twin, { opacity: null });
     this.setUnseen(true);
+  }
+
+  private sizeByPlace(host: HTMLElement) {
+    const { drawingOf, placeSize: place } = this.page() ?? {};
+    if (drawingOf) sizeByPlaceIn(host, { attribute: drawingOf, place, renderer: this.renderer });
+  }
+
+  private placeKept() {
+    const seen = this.otherHost();
+    this.sizeByPlace(seen);
+    const attribute = this.page()?.drawingOf;
+    // eslint-disable-next-line ethlete/no-dom-query -- a drawing comes from the agent's own markup
+    const drawing = seen.querySelector<HTMLElement>('[data-studio-alone]');
+    if (attribute && drawing && this.framedDrawing())
+      this.measuredAlone.set(drawingBoxOf(seen, { drawing, attribute }));
   }
 
   /** Each forced state restyles the whole canvas, so the drawings of a view get theirs at the same time. */
@@ -1664,13 +1682,14 @@ export class DesignComponentSiteComponent {
     this.givePairRows(this.ref);
     // Order: what the lines below change in the page themselves needs another pass.
     this.aloneChanges.takeRecords();
+    const isPlacedAnew = this.page()?.placeSize !== this.shownFor[4];
     this.shownFor = [alone, this.aloneUse(), this.trial(), this.page()?.leaving, this.page()?.placeSize];
     const place = placeElementOf(host, this.trial()?.use);
     this.takeOwnWidth(host);
     const drawingOf = this.page()?.drawingOf;
     // Order: before the drawing is sought, which passes over a component that has no size without its place.
-    if (drawingOf)
-      sizeByPlaceIn(host, { attribute: drawingOf, place: this.page()?.placeSize, renderer: this.renderer });
+    this.sizeByPlace(host);
+    if (this.kept && isPlacedAnew) this.placeKept();
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
     const isFramed = !!target && !!drawingOf && (!!target.dataset['drawing'] || target.hasAttribute(drawingOf));
     const framed = isFramed ? { drawing: target, attribute: drawingOf } : null;

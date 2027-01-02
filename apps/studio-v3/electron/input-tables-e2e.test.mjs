@@ -8,6 +8,8 @@ import { PNG } from 'pngjs';
 import { FIT_PADDING } from '../src/app/canvas-layout.ts';
 import { TITLE_SIZE_PROPERTY } from '../src/canvas/table-title-size.ts';
 import { waitFor } from './fixtures/canvas-app.mjs';
+import { freePort } from './fixtures/free-port.mjs';
+import { inMain } from './fixtures/in-main.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 import { stepButtonsOf } from './fixtures/step-buttons.mjs';
 import { toldAgent } from './fixtures/told-agent.mjs';
@@ -735,110 +737,133 @@ const drawingSizesOf = (canvas, id) => ({
   sizesSeen: async () => (await canvas().evaluate(() => globalThis.sizesSeen)).map((one) => JSON.parse(one)),
 });
 
+/** Runs in the main process: the window forces no state between `holdStates()` and `freeStates()`. */
+const STATES_GATE = `(() => {
+  const handlers = require('electron').ipcMain._invokeHandlers;
+  const force = handlers.get('canvas:browser-states');
+  let gate = null;
+  globalThis.holdStates = () => void (gate = Promise.withResolvers());
+  globalThis.freeStates = () => void gate?.resolve();
+  handlers.set('canvas:browser-states', async (...args) => {
+    await gate?.promise;
+
+    return force(...args);
+  });
+})()`;
+
 for (const [name, { id, tag, section, files, edit, widths }] of Object.entries(MOVED))
-  test(
-    `${name}: a drawing of the agent follows the size of its place, and the one before never comes back`,
-    { timeout: 400_000 },
-    async (t) => {
-      const drawings = `components/${id}/${id}.drawings.html`;
-      const round = `pages/start/${section}-round-1/a`;
-      const source = `elements/${section}/${section}`;
-      const third = `<div data-drawing="Später" style="width: 110px"><${tag} studio-component-${id} text="Ein dritter"></${tag}></div>\n`;
-      const agent = await toldAgent([
-        {
-          when: 'Ändere den Platz',
-          say: 'Fertig.',
-          files: {
-            [`${round}.html`]: files[`${source}.html`],
-            [`${round}.css`]: files[`${source}.css`].replace(...edit),
-            [`${round}.json`]: JSON.stringify({ name: 'Platz geändert', why: 'Weil.', direct: true }),
+  for (const isLate of [false, true])
+    test(
+      `${name}: a drawing of the agent follows the size of its place, and the one before never comes back${isLate ? ', with its state forced after the new size' : ''}`,
+      { timeout: 400_000 },
+      async (t) => {
+        const drawings = `components/${id}/${id}.drawings.html`;
+        const round = `pages/start/${section}-round-1/a`;
+        const source = `elements/${section}/${section}`;
+        const third = `<div data-drawing="Später" style="width: 110px"><${tag} studio-component-${id} text="Ein dritter"></${tag}></div>\n`;
+        const agent = await toldAgent([
+          {
+            when: 'Ändere den Platz',
+            say: 'Fertig.',
+            files: {
+              [`${round}.html`]: files[`${source}.html`],
+              [`${round}.css`]: files[`${source}.css`].replace(...edit),
+              [`${round}.json`]: JSON.stringify({ name: 'Platz geändert', why: 'Weil.', direct: true }),
+            },
           },
-        },
-        {
-          when: 'Zeichne noch einen Zustand',
-          say: 'Gezeichnet.',
-          files: { [drawings]: drawnAlone(id, tag) + third },
-        },
-      ]);
-      t.after(agent.clear);
-      const { page, canvas, pick, shot, framesOf } = await openProduct(t, {
-        ...files,
-        [drawings]: drawnAlone(id, tag),
-      });
-      const { undoOnce, redo } = stepButtonsOf(page);
-      await waitFor(async () => (await framesOf()).some((frame) => frame.ready), 'the page', 60_000);
-      await page.evaluate(() => {
-        globalThis.statesSeen = 0;
-        window.studioV3.onEvent(({ type }) => (globalThis.statesSeen += type === 'start' ? 1 : 0));
-      });
-      const { watchSizes, sizesSeen } = drawingSizesOf(canvas, id);
-      const shownAt = async (width, { what, from = width, texts = ['Ein anderer Text', 'Noch einer'] }) => {
-        let seen = [];
+          {
+            when: 'Zeichne noch einen Zustand',
+            say: 'Gezeichnet.',
+            files: { [drawings]: drawnAlone(id, tag) + third },
+          },
+        ]);
+        t.after(agent.clear);
+        const inspect = isLate ? await freePort() : null;
+        const { page, canvas, pick, shot, framesOf } = await openProduct(
+          t,
+          { ...files, [drawings]: drawnAlone(id, tag) },
+          { args: inspect ? [`--inspect=${inspect}`] : [] },
+        );
+        const { undoOnce, redo } = stepButtonsOf(page);
+        await waitFor(async () => (await framesOf()).some((frame) => frame.ready), 'the page', 60_000);
+        await page.evaluate(() => {
+          globalThis.statesSeen = 0;
+          window.studioV3.onEvent(({ type }) => (globalThis.statesSeen += type === 'start' ? 1 : 0));
+        });
+        const { watchSizes, sizesSeen } = drawingSizesOf(canvas, id);
+        const shownAt = async (width, { what, from = width, texts = ['Ein anderer Text', 'Noch einer'] }) => {
+          let seen = [];
+          await waitFor(
+            async () => {
+              seen = await sizesSeen();
+
+              return texts.every((text) => seen.at(-1)?.some((one) => one[1] === text && one[0] === width));
+            },
+            what,
+            60_000,
+          ).catch(() => assert.fail(`${what}: ${JSON.stringify(seen)}`));
+          await new Promise((done) => setTimeout(done, 2000));
+          const order = (await sizesSeen())
+            .map((sizes) => [...new Set(sizes.map((one) => one[0]))].join('+'))
+            .filter((one, at, all) => one !== all[at - 1]);
+          assert.deepEqual(order, [...new Set([from, width])].map(String), what);
+          await shot(`input-tables-moved-${name}-${what.replaceAll(' ', '-')}`);
+        };
+        const movedBy = async (step, width, { what, from, isHeld = isLate }) => {
+          await watchSizes();
+          if (isHeld) await inMain(inspect, 'holdStates()');
+          await step();
+          if (isHeld) {
+            const isMoved = async () =>
+              (await sizesSeen()).at(-1)?.some((one) => one[1] === 'Ein anderer Text' && one[0] === width);
+            await waitFor(isMoved, `${what}, the drawing without a state`, 60_000);
+            await new Promise((done) => setTimeout(done, 300));
+            await inMain(inspect, 'freeStates()');
+          }
+          await shownAt(width, { what, from });
+        };
+        const send = async (text) => {
+          const input = page.getByLabel('Nachricht an den Agent');
+          await input.fill(text);
+          await input.press('Enter');
+        };
+        const [before, after] = widths;
+
+        await watchSizes();
+        await pick(id);
+        await shownAt(before, { what: 'opened' });
+        assert.equal(await page.evaluate(() => globalThis.statesSeen), 0, 'the measured place builds no state');
+        if (inspect) await inMain(inspect, STATES_GATE);
+
+        await movedBy(() => send('Ändere den Platz'), after, { what: 'edited', from: before });
+        await movedBy(undoOnce, before, { what: 'undone', from: after, isHeld: false });
+        await movedBy(() => redo.click(), after, { what: 'redone', from: before });
+        await movedBy(undoOnce, before, { what: 'undone again', from: after });
+
+        await pick('Startseite');
         await waitFor(
-          async () => {
-            seen = await sizesSeen();
-
-            return texts.every((text) => seen.at(-1)?.some((one) => one[1] === text && one[0] === width));
-          },
-          what,
+          async () => (await framesOf()).some((frame) => frame.id === 'page:desktop' && frame.ready),
+          'the page again',
           60_000,
-        ).catch(() => assert.fail(`${what}: ${JSON.stringify(seen)}`));
-        await new Promise((done) => setTimeout(done, 2000));
-        const order = (await sizesSeen())
-          .map((sizes) => [...new Set(sizes.map((one) => one[0]))].join('+'))
-          .filter((one, at, all) => one !== all[at - 1]);
-        assert.deepEqual(order, [...new Set([from, width])].map(String), what);
-        await shot(`input-tables-moved-${name}-${what.replaceAll(' ', '-')}`);
-      };
-      const send = async (text) => {
-        const input = page.getByLabel('Nachricht an den Agent');
-        await input.fill(text);
-        await input.press('Enter');
-      };
-      const [before, after] = widths;
+        );
+        await redo.click();
+        await waitFor(
+          async () =>
+            (await canvas()
+              .locator(`[data-frame-id="page:desktop"][data-ready] [studio-component-${id}]`)
+              .evaluateAll((all) => all.find((one) => one.checkVisibility())?.offsetWidth)) === after,
+          'the page with the step taken again',
+          60_000,
+        );
+        await watchSizes();
+        await pick(id);
+        await shownAt(after, { what: 'opened after the step' });
 
-      await watchSizes();
-      await pick(id);
-      await shownAt(before, { what: 'opened' });
-      assert.equal(await page.evaluate(() => globalThis.statesSeen), 0, 'the measured place builds no state');
-
-      await watchSizes();
-      await send('Ändere den Platz');
-      await shownAt(after, { what: 'edited', from: before });
-      await watchSizes();
-      await undoOnce();
-      await shownAt(before, { what: 'undone', from: after });
-      await watchSizes();
-      await redo.click();
-      await shownAt(after, { what: 'redone', from: before });
-      await watchSizes();
-      await undoOnce();
-      await shownAt(before, { what: 'undone again', from: after });
-
-      await pick('Startseite');
-      await waitFor(
-        async () => (await framesOf()).some((frame) => frame.id === 'page:desktop' && frame.ready),
-        'the page again',
-        60_000,
-      );
-      await redo.click();
-      await waitFor(
-        async () =>
-          (await canvas()
-            .locator(`[data-frame-id="page:desktop"][data-ready] [studio-component-${id}]`)
-            .evaluateAll((all) => all.find((one) => one.checkVisibility())?.offsetWidth)) === after,
-        'the page with the step taken again',
-        60_000,
-      );
-      await watchSizes();
-      await pick(id);
-      await shownAt(after, { what: 'opened after the step' });
-
-      await watchSizes();
-      await send('Zeichne noch einen Zustand');
-      await shownAt(after, { what: 'drawn anew', texts: ['Ein anderer Text', 'Noch einer', 'Ein dritter'] });
-    },
-  );
+        await watchSizes();
+        await send('Zeichne noch einen Zustand');
+        await shownAt(after, { what: 'drawn anew', texts: ['Ein anderer Text', 'Noch einer', 'Ein dritter'] });
+      },
+    );
 
 const WRITTEN_ANEW = {
   shop: { secondEdit: ['420px', '480px'], secondWidth: 480, padding: ['20px', '44px'] },

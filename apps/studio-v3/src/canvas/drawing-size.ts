@@ -16,6 +16,16 @@ const SIZED = [
 ];
 const writtenBySize = new WeakMap<HTMLElement, Readonly<Record<string, string>>>();
 
+/** Lets `copy`, a still copy of what `host` shows, take another place: its own styles hold the size of this one. */
+export const carryWrittenSizes = (host: HTMLElement, copy: HTMLElement) => {
+  const copied = copy.querySelectorAll<HTMLElement>('*');
+  for (const [at, one] of host.querySelectorAll<HTMLElement>('*').entries()) {
+    const written = writtenBySize.get(one);
+    const twin = copied[at];
+    if (written && twin) writtenBySize.set(twin, written);
+  }
+};
+
 const nearestTo = (width: number, places: readonly SizeAtPlace[]) =>
   places.reduce((best, one) => (Math.abs(one.width - width) < Math.abs(best.width - width) ? one : best));
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { sizeByPlaceIn } from '../src/canvas/drawing-size.ts';
+import { carryWrittenSizes, sizeByPlaceIn } from '../src/canvas/drawing-size.ts';
 
 const renderer = {
   setCssProperty: (element, name, value) =>
@@ -94,6 +94,19 @@ test('a drawing takes the whole place whose width is nearest to the written one,
     own.size(NARROW_AND_WIDE);
     assert.deepEqual(own.styleOf('p'), sizeOf(width, more), `${written} itself`);
   }
+});
+
+test('a still copy of a sized drawing takes the place nearest to the written width, not to the size it was copied in', () => {
+  const { host, size, styleOf } = pageOf(
+    '<div data-drawing="Um" style="width: 120px"><p studio-component-preis></p></div>',
+  );
+  size({ width: 548, places: [{ width: 548 }] });
+  const copy = host.cloneNode(true);
+  carryWrittenSizes(host, copy);
+  sizeByPlaceIn(copy, { attribute: 'studio-component-preis', place: NARROW_AND_WIDE, renderer });
+  size(NARROW_AND_WIDE);
+  assert.deepEqual(styleOf('p'), sizeOf(118));
+  assert.equal(copy.innerHTML, host.innerHTML);
 });
 
 test('a drawing with no written width takes the first place, and with one place that one', () => {
