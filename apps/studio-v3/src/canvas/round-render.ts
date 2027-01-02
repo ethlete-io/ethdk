@@ -115,6 +115,8 @@ type RoundRender = {
   renderSdkPart(input: SdkPartRenderInput): Promise<{ frames: RenderedFrame[] }>;
   /** Rejects the running `renderSdkPart` at once; it does not touch the canvas any more. */
   giveUpSdkPart(): void;
+  /** Gives the uses of the drawings a layer each or takes it away; false when no drawing was rendered yet. */
+  setUseLayers(isOn: boolean): boolean;
   render(input: RoundRenderInput): Promise<RenderedVariant>;
   /** Resolves once a frame marked elements for a state of the browser, at once when one did since the last call. */
   statesMarked(): Promise<string>;
@@ -1130,6 +1132,12 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
     render,
     renderSdkPart,
     giveUpSdkPart: () => giveUpSdkPart(),
+    setUseLayers: (isOn) => {
+      if (!useLayers) return false;
+      useLayers.disabled = !isOn;
+
+      return true;
+    },
     statesMarked,
   };
 };

@@ -4,7 +4,7 @@ import { roundRenderOf } from './round-render.mjs';
 
 const pixelOf = (x, y) => [x % 256, Math.floor(x / 256), y % 256, Math.floor(y / 256)];
 
-const fakeWindowOf = (frames, events, { lagging = false } = {}) =>
+const fakeWindowOf = (frames, events, { lagging = false, pixelAt = pixelOf } = {}) =>
   class FakeWindow {
     shift = [0, 0];
     painting = [0, 0];
@@ -42,7 +42,7 @@ const fakeWindowOf = (frames, events, { lagging = false } = {}) =>
           for (let x = 0; x < rect.width; x++) {
             const marked = mark && rect.x + x >= 1916 && rect.y + y < 4;
             bitmap.set(
-              marked ? [mark[2], mark[1], mark[0], 255] : pixelOf(left + rect.x + x, top + rect.y + y),
+              marked ? [mark[2], mark[1], mark[0], 255] : pixelAt(left + rect.x + x, top + rect.y + y),
               (y * rect.width + x) * 4,
             );
           }
@@ -141,4 +141,40 @@ test('a capture that still shows the frame before the shift is retaken until it 
     const at = (y * shot.width + x) * 4;
     assert.deepEqual([...shot.bitmap.subarray(at, at + 4)], pixelOf(box.x + x, box.y + y), `pixel ${x},${y}`);
   }
+});
+
+test('a use in a later tile is in the first picture of it, though a layer made out of view is drawn late', async () => {
+  const USE = { top: 1500, color: [200, 200, 200, 255] };
+  let isOn = true;
+  let isLate = true;
+  let top = 0;
+  const Fake = fakeWindowOf([{ device: 'desktop', box: { x: 0, y: 0, width: 100, height: 1600 } }], [], {
+    pixelAt: (_x, y) => (y >= USE.top && !isLate ? USE.color : [0, 0, 0, 255]),
+  });
+  class LayeredWindow extends Fake {
+    constructor(...args) {
+      super(...args);
+      const { executeJavaScript } = this.webContents;
+      this.webContents.executeJavaScript = async (code) => {
+        const switched = /setUseLayers\?\.\((true|false)\)/u.exec(code);
+        const isInView = () => top + 1200 > USE.top;
+        if (switched) {
+          isOn = switched[1] === 'true';
+          isLate = isOn && !isInView();
+
+          return true;
+        }
+        const shift = /translate = '-?\d+px (-?\d+)px'/u.exec(code);
+        if (shift) top = -Number(shift[1]);
+
+        return executeJavaScript(code);
+      };
+    }
+  }
+  const renderer = roundRenderOf({ BrowserWindow: LayeredWindow, url: 'file:///x/' });
+
+  const [{ bitmap, width }] = (await renderer.renderBitmaps({}, 1, 'nachher')).shots;
+
+  assert.deepEqual([...bitmap.subarray(1550 * width * 4, 1550 * width * 4 + 4)], USE.color);
+  assert.ok(isOn, 'the uses keep their layers in the picture');
 });

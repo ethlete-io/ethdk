@@ -189,6 +189,10 @@ export function roundRenderOf({
     await nextFrame(job);
   };
 
+  /** Whether the window has layers for uses at all. */
+  const setUseLayers = (isOn, job) =>
+    owned(job).webContents.executeJavaScript(`window.studioRoundRender?.setUseLayers?.(${isOn}) ?? false`);
+
   const markedOf = (image, windowWidth, color) => {
     const { width, height } = image.getSize();
     const scale = width / windowWidth;
@@ -205,7 +209,14 @@ export function roundRenderOf({
   const tileAt = async (left, top, width, height, job) => {
     const [windowWidth] = owned(job).getContentSize();
     const color = MARK_COLORS[tileCount++ % MARK_COLORS.length];
-    await shiftTo(left, top, job, { left: left + windowWidth - MARK, color });
+    const mark = { left: left + windowWidth - MARK, color };
+    // Order: the uses get their layers only once they are in view. Chromium draws a frame without waiting for a layer
+    // it already had out of view, and the use in it is empty; for a new layer it waits.
+    if (await setUseLayers(false, job)) {
+      await shiftTo(left, top, job);
+      await setUseLayers(true, job);
+    }
+    await shiftTo(left, top, job, mark);
     for (let attempt = 0; attempt < MAX_CAPTURES; attempt++) {
       await nextPaint(job);
       const image = await owned(job).webContents.capturePage(
