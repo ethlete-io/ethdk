@@ -1050,15 +1050,17 @@ export const sdkAlikeOf = ({
       viewed: [...all, ...components],
       state: shown,
     }));
-    const waiting = new Set(
-      all.flatMap((part) =>
-        answers.get(heldKey(folder, part))?.key !== pictureKeyOf(folder, part) &&
-        part.drawings.some((drawing) => rowCountOf(folder, drawing))
-          ? [part.id]
-          : [],
-      ),
-    );
-    for (const one of parts.values()) if (openChoicesOf(folder, one).length) waiting.add(one.part.id);
+    const waitingNow = () =>
+      new Set(
+        [...parts.values()].flatMap((one) => {
+          const { part } = one;
+          const isAnswered = answers.get(heldKey(folder, part))?.key === pictureKeyOf(folder, part);
+          const isDue = !isAnswered && part.drawings.some((drawing) => rowCountOf(folder, drawing));
+
+          return isDue || openChoicesOf(folder, one).length ? [part.id] : [];
+        }),
+      );
+    const waiting = waitingNow();
     tellLeaving(folder, all, waiting);
     unstarted.add(folder);
     const chosen = [];
@@ -1116,7 +1118,13 @@ export const sdkAlikeOf = ({
       }
     };
     last = last.then(async () => {
-      if (isCurrent()) unstarted.delete(folder);
+      if (isCurrent()) {
+        unstarted.delete(folder);
+        const still = waitingNow();
+        const answered = [...waiting].filter((id) => !still.has(id));
+        // Ordering: before the pause of `work`. The run before answered these without telling, and a component opened in the pause would show all its rows.
+        if (answered.length) settle(answered);
+      }
       await work();
       // Order: not awaited, the new run waits for this one.
       if (isCurrent() && isBehindOpened(folder)) void warm(folder, state, { isOpenedOnly });

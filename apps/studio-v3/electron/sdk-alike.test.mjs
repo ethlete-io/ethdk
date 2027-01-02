@@ -408,6 +408,26 @@ test('a comparison that runs is kept while files of other parts change', async (
   assert.deepEqual(answered, [part.id]);
 });
 
+test('an answer of a run that another read replaced is told at once, not after the next pause', async (t) => {
+  const { folder, part, state } = productOf(t);
+  const told = [];
+  let again;
+  const { warm, stop } = alikeWith([], {
+    pauseMs: 400,
+    renderSdkPart: async () => {
+      again ??= warm(folder, { ...state });
+
+      return STEADY;
+    },
+    onLeaving: (_, parts) => told.push(Object.keys(parts)),
+  });
+  await warm(folder, state);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(told, [[], [], [part.id]]);
+  stop();
+  await again;
+});
+
 test('a component that is opened waits for one picture of a comparison that runs, not for all of it', async (t) => {
   const { folder, part, state } = productOf(t);
   state.pages[0].page.sdkParts = ['eins', 'zwei'].map((id) => ({ ...part, id }));
