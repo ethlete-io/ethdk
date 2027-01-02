@@ -219,7 +219,7 @@ export function registerStudioIpc({
       onLeaving: (folder, parts, waiting) => emit({ type: 'sdk-leaving', productId: basename(folder), parts, waiting }),
     });
   const watch = productWatchOf({
-    onShown: (folder, state) => void sdkAlike?.warm(folder, state),
+    onShown: (folder, state, { isWorkedOn: isOpenedOnly }) => void sdkAlike?.warm(folder, state, { isOpenedOnly }),
     onUnkept: (key, productId) => void keepSeenOutside(key, productId),
     run,
     emit,

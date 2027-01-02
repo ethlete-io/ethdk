@@ -336,7 +336,7 @@ export const productWatchOf = ({
     onLanding(productId);
     const isOutdated = outdatedWindows.delete(key);
     known.shown.set(`${key}|${state.pageId}`, shown);
-    if (!isWorkedOn(productId)) onShown(copy?.folder ?? folder, checked);
+    onShown(copy?.folder ?? folder, checked, { isWorkedOn: isWorkedOn(productId) });
     if (isUnkept) onUnkept(key, productId);
     if (watcher.shown.get(key) === shown && !isOutdated) return;
     watcher.shown.set(key, shown);

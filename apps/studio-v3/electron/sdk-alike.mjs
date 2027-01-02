@@ -979,11 +979,12 @@ export const sdkAlikeOf = ({
   };
 
   /** Resolves with the next component to compare: the one that is open as soon as no render is waited for, else the first one after a pause. */
-  const nextOf = async (folder, due, isCurrent) => {
+  const nextOf = async (folder, due, { isCurrent, isOpenedOnly }) => {
     const openOne = () =>
       opened?.productId === basename(folder) ? due.findIndex(({ part }) => part.id === opened.id) : -1;
     for (let isPaused = false; isCurrent(); isPaused = true) {
       const at = openOne();
+      if (at < 0 && isOpenedOnly) return null;
       if (!isBusy() && (at >= 0 || isPaused)) return due.splice(Math.max(at, 0), 1)[0];
       await new Promise((resolve) => {
         wake = resolve;
@@ -1000,9 +1001,9 @@ export const sdkAlikeOf = ({
     opened.productId !== basename(folder) &&
     [...unstarted].some((other) => basename(other) === opened.productId);
 
-  /** Starts on what has no answer yet and throws an older run of the product away. `folder` is the one the files of `state` lie in. */
-  const warm = (folder, state) => {
-    const run = { state };
+  /** Starts on what has no answer yet and throws an older run of the product away. `folder` is the one the files of `state` lie in. With `isOpenedOnly` all but the component that is open waits for a later call. */
+  const warm = (folder, state, { isOpenedOnly = false } = {}) => {
+    const run = { state, isOpenedOnly };
     runs.set(folder, run);
     const isCurrent = () => runs.get(folder) === run;
     const parts = new Map();
@@ -1038,7 +1039,7 @@ export const sdkAlikeOf = ({
       (opened?.productId === basename(folder) && due.some(({ part }) => part.id === opened.id));
     const work = async () => {
       while (due.length) {
-        const one = await nextOf(folder, due, goesOn);
+        const one = await nextOf(folder, due, { isCurrent: goesOn, isOpenedOnly });
         if (!one) return;
         try {
           if (await compare(folder, one, isOvertaken)) due.push(one);
@@ -1050,6 +1051,7 @@ export const sdkAlikeOf = ({
           if (error.isGivenUp) due.push(one);
         }
       }
+      if (isOpenedOnly) return;
       const chosen = [];
       const unchosen = [...parts.values()].map((one) => ({ ...one, state: shown }));
       for (const one of unchosen) {
@@ -1077,7 +1079,7 @@ export const sdkAlikeOf = ({
       if (isCurrent()) unstarted.delete(folder);
       await work();
       // Order: not awaited, the new run waits for this one.
-      if (isCurrent() && isBehindOpened(folder)) void warm(folder, state);
+      if (isCurrent() && isBehindOpened(folder)) void warm(folder, state, { isOpenedOnly });
     });
 
     return last;
@@ -1098,12 +1100,14 @@ export const sdkAlikeOf = ({
   const placeKnown = (folder) => {
     const run = runs.get(folder);
 
-    return run && warm(folder, run.state);
+    return run && warm(folder, run.state, run);
   };
   /** Puts the comparison of the component `id` of a product in front of all that wait; without an `id` none is open any more. */
   const open = (productId, id) => {
     opened = id ? { productId, id } : null;
     wake();
+    for (const [folder, run] of runs)
+      if (id && run.isOpenedOnly && basename(folder) === productId) void warm(folder, run.state, run);
   };
   const stop = () => runs.clear();
 

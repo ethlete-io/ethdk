@@ -424,6 +424,27 @@ test('a component that is opened waits for one picture of a comparison that runs
   assert.deepEqual(drawn.slice(0, 5), ['eins', 'zwei', 'zwei', 'eins', 'eins']);
 });
 
+test('while somebody works on the product only the component that is open is compared, the others after it', async (t) => {
+  const { folder, part, state } = productOf(t);
+  const ids = ['eins', 'zwei', 'drei'];
+  state.pages[0].page.sdkParts = ids.map((id) => ({ ...part, id }));
+  const answered = [];
+  const told = [];
+  const { warm, open } = alikeWith([STEADY], {
+    onAnswer: ({ part: id }) => answered.push(id),
+    onLeaving: (_, parts, waiting) => told.push({ parts, waiting }),
+  });
+  await warm(folder, state, { isOpenedOnly: true });
+  assert.deepEqual(answered, []);
+  assert.deepEqual(Object.keys(told[0].waiting), ids);
+  open(basename(folder), 'zwei');
+  for (let left = 200; !told.at(-1).parts.zwei && left; left--) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(answered, ['zwei']);
+  assert.ok(told.at(-1).parts.zwei);
+  await warm(folder, state);
+  assert.deepEqual(answered, ['zwei', 'eins', 'drei']);
+});
+
 test('a component whose view is closed waits like all others, also behind one of a product opened later', async (t) => {
   const [first, second] = [productOf(t), productOf(t)];
   const order = async (steps) => {

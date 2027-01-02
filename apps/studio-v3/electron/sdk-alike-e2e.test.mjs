@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { besideWork, PRODUCTS as BESIDE } from './fixtures/beside-work.mjs';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
 
@@ -248,7 +249,22 @@ const viewOf = ({ canvas, pick, page, shot }, { product, name }) => {
 const NARROW = SELECT.replace('180px', '140px');
 const LABELLED = NARROW.replace('<et-select ', '<et-label>Holz</et-label><et-select ');
 
-test('tischlerei: what looks like the component at rest is left out the next time it is opened', async (t) => {
+/** Writes down in every frame which rows stand in the drawings, each time they change. */
+const logRowsIn = () => {
+  const log = (globalThis.rowsSeen = []);
+  const read = () => {
+    const rows = [...document.querySelectorAll('[data-drawing] [data-use-row], [data-drawing] td[data-use-column]')]
+      .filter((one) => one.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      .map(({ dataset }) => dataset.useRow ?? dataset.useColumn);
+    const seen = JSON.stringify([...new Set(rows)]);
+    if (rows.length && seen !== log.at(-1)) log.push(seen);
+    requestAnimationFrame(read);
+  };
+  read();
+};
+const rowsSeen = async (canvas) => (await canvas().evaluate(() => globalThis.rowsSeen)).map((seen) => JSON.parse(seen));
+
+test('tischlerei: a component opened first shows its use at rest, then without the rows that look like it', async (t) => {
   const { output, pick, shot, page, canvas, product: folder } = await openProduct(t, pageOf(NARROW));
   const answers = () =>
     [...output().matchAll(/sdk-alike (\{.*\})/gu)]
@@ -257,22 +273,22 @@ test('tischlerei: what looks like the component at rest is left out the next tim
   const { shown, open, close } = viewOf({ canvas, pick, page, shot }, { product: 'tischlerei', name: 'Form field' });
   const row = 'labelMode=floating-outside';
   assert.equal(answers().length, 0);
-  const all = await open('all');
-  assert.ok(all.ids.includes(row), 'without an answer every row is there');
-  assert.deepEqual(all.names, []);
+  await canvas().evaluate(logRowsIn);
+  await pick('Form field');
+  await waitFor(async () => (await shown()).ids.length, 'the use at rest');
+  const atRest = await shown();
   await waitFor(() => answers().length, 'the answer', 90_000);
-  await page.waitForTimeout(1000);
-  assert.deepEqual(await shown(), all, 'an answer moves nothing in the open view');
-
-  await close();
   const less = await open('less');
-  assert.ok(!less.ids.includes(row) && less.ids.length < all.ids.length, 'the equal row is left out');
+  const seen = await rowsSeen(canvas);
+  assert.equal(seen.length, 2, `the long table is never seen: ${JSON.stringify(seen)}`);
+  assert.deepEqual(seen[0], ['rest']);
+  assert.ok(!less.ids.includes(row), 'the equal row is left out');
   assert.ok(less.ids.includes(':focus-visible'));
   assert.ok(less.names.length, 'its name stands at the rest');
-  const kept = Object.keys(less.widths).filter((id) => id in all.widths);
+  const kept = Object.keys(less.widths).filter((id) => id in atRest.widths);
   assert.ok(kept.some((id) => id.endsWith(' rest')));
   const widthsIn = ({ widths }) => kept.map((id) => `${id}: ${widths[id]}`);
-  assert.deepEqual(widthsIn(less), widthsIn(all), 'the names move nothing');
+  assert.deepEqual(widthsIn(less), widthsIn(atRest), 'the names move nothing');
   assert.equal(less.cut, 0, 'the names stay in the drawing');
 
   const before = answers().length;
@@ -282,6 +298,41 @@ test('tischlerei: what looks like the component at rest is left out the next tim
   assert.ok(!(await shown()).ids.includes(row), 'the open view keeps what it shows');
   await close();
   assert.ok((await open('changed')).ids.includes(row), 'the row that differs now is back');
+});
+
+const USES_MORE = '<button et-button type="button">Alle ansehen</button>';
+
+test('shop: a component that a pick brings while the agent works is compared during the turn', async (t) => {
+  const { output, pick, shot, canvas, page, choose, button, isWorking } = await besideWork(
+    t,
+    {
+      ...BESIDE[0],
+      from: USES_MORE,
+      to: NARROW,
+    },
+    {},
+  );
+  const rowOf = (title) => page.locator('nav[aria-label="Explorer"]').locator(`[title="${title}"]`);
+  const hasAnswer = (part) => new RegExp(`sdk-alike \\{"part":"[^"]*${part}"`, 'u').test(output());
+  assert.equal(await rowOf('Form field').count(), 0);
+  await choose('b');
+  await button.click();
+  await waitFor(() => rowOf('Form field').count(), 'the component of the pick', 30_000);
+  assert.ok(await isWorking(), 'the agent still works');
+  await canvas().evaluate(logRowsIn);
+  await pick('Form field');
+  await waitFor(async () => (await rowsSeen(canvas)).length, 'the use at rest');
+  await shot('turn-rest');
+  await waitFor(() => hasAnswer('form-field'), 'the answer during the turn', 60_000);
+  await waitFor(async () => (await rowsSeen(canvas)).length > 1, 'the finished view');
+  await page.waitForTimeout(1500);
+  await shot('turn-less');
+  const seen = await rowsSeen(canvas);
+  assert.equal(seen.length, 2, JSON.stringify(seen));
+  assert.deepEqual(seen[0], ['rest']);
+  assert.ok(seen[1].includes(':focus-visible') && !seen[1].includes('labelMode=floating-outside'));
+  assert.ok(await isWorking(), 'the agent still works');
+  assert.ok(!hasAnswer('select'), 'what is not open waits for the end of the work');
 });
 
 const NAMED = {
