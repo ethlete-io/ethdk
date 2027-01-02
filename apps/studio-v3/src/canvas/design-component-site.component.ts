@@ -1731,6 +1731,8 @@ export class DesignComponentSiteComponent {
     // Order: after the reads above, which lay the drawing out and so start the load of a font it still lacks.
     this.areFontsDue = host.ownerDocument.fonts.status === 'loading';
     this.forceMoved();
+    // Order: last, or the copy keeps the size before and is seen with it while the next change is drawn.
+    if (!this.kept && !this.isTried() && this.otherHost().childElementCount) this.makeTwin();
   }
 
   /** Order: after the drawing shows its new values, the copy that stands in for it hides them until the states are back. */

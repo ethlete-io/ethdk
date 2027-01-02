@@ -9,6 +9,8 @@ import { FIT_PADDING } from '../src/app/canvas-layout.ts';
 import { TITLE_SIZE_PROPERTY } from '../src/canvas/table-title-size.ts';
 import { waitFor } from './fixtures/canvas-app.mjs';
 import { CLUB, openProduct, SHOP } from './fixtures/split-canvas.mjs';
+import { stepButtonsOf } from './fixtures/step-buttons.mjs';
+import { toldAgent } from './fixtures/told-agent.mjs';
 
 process.env['STUDIO_V3_SDK_ALIKE_LOG'] = '1';
 
@@ -663,6 +665,174 @@ for (const [name, { id, tag, files, sizes }] of Object.entries(NARROW_AND_WIDE))
         30_000,
       ).catch(() => assert.fail(JSON.stringify(last)));
       await shot(`input-tables-nearest-${name}`);
+    },
+  );
+
+const sectionOf = (id, { tag, html, css }) => ({
+  'pages/start/page.html': `<${tag} studio-element-${id} data-section="${id}" data-name="${id}"></${tag}>`,
+  'pages/start/page.css': '',
+  'pages/start/page.component.ts': 'export class Seite {}',
+  [`elements/${id}/${id}.json`]: JSON.stringify({ name: id, tag, page: 'start' }),
+  [`elements/${id}/${id}.html`]: html,
+  [`elements/${id}/${id}.css`]: css,
+});
+const TEXT_ONLY = 'export class Teil { public text = input.required<string>(); }';
+
+const MOVED = {
+  shop: {
+    id: 'angebot',
+    tag: 'article',
+    section: 'regal',
+    files: {
+      ...sectionOf('regal', {
+        tag: 'main',
+        html: '<div class="raster"><article studio-component-angebot text="Huila"></article><i>frei</i></div>',
+        css: ':host { display: block; padding: 24px; } .raster { display: grid; grid-template-columns: 420px 1fr; gap: 20px; }',
+      }),
+      ...placedPartOf('angebot', {
+        tag: 'article',
+        css: ':host { display: block; padding: 20px; background: white; }',
+      }),
+      'components/angebot/angebot.component.ts': TEXT_ONLY,
+    },
+    edit: ['420px', '560px'],
+    widths: [420, 560],
+  },
+  verein: {
+    id: 'meldung',
+    tag: 'button',
+    section: 'tafel',
+    files: {
+      ...sectionOf('tafel', {
+        tag: 'section',
+        html: '<div class="zeile"><b>Heute</b><button studio-component-meldung type="button" text="Training"></button></div>',
+        css: '.zeile { display: flex; width: 700px; } b { flex: 0 0 150px; } .zeile > button { flex: 1; margin-left: 50px; }',
+      }),
+      ...placedPartOf('meldung', { tag: 'button', css: ':host { padding: 12px 30px; background: gold; }' }),
+      'components/meldung/meldung.component.ts': TEXT_ONLY,
+    },
+    edit: ['700px', '540px'],
+    widths: [500, 340],
+  },
+};
+
+for (const [name, { id, tag, section, files, edit, widths }] of Object.entries(MOVED))
+  test(
+    `${name}: a drawing of the agent follows the size of its place, and the one before never comes back`,
+    { timeout: 400_000 },
+    async (t) => {
+      const drawings = `components/${id}/${id}.drawings.html`;
+      const round = `pages/start/${section}-round-1/a`;
+      const source = `elements/${section}/${section}`;
+      const third = `<div data-drawing="Später" style="width: 110px"><${tag} studio-component-${id} text="Ein dritter"></${tag}></div>\n`;
+      const agent = await toldAgent([
+        {
+          when: 'Ändere den Platz',
+          say: 'Fertig.',
+          files: {
+            [`${round}.html`]: files[`${source}.html`],
+            [`${round}.css`]: files[`${source}.css`].replace(...edit),
+            [`${round}.json`]: JSON.stringify({ name: 'Platz geändert', why: 'Weil.', direct: true }),
+          },
+        },
+        {
+          when: 'Zeichne noch einen Zustand',
+          say: 'Gezeichnet.',
+          files: { [drawings]: drawnAlone(id, tag) + third },
+        },
+      ]);
+      t.after(agent.clear);
+      const { page, canvas, pick, shot, framesOf } = await openProduct(t, {
+        ...files,
+        [drawings]: drawnAlone(id, tag),
+      });
+      const { undoOnce, redo } = stepButtonsOf(page);
+      await waitFor(async () => (await framesOf()).some((frame) => frame.ready), 'the page', 60_000);
+      await page.evaluate(() => {
+        globalThis.statesSeen = 0;
+        window.studioV3.onEvent(({ type }) => (globalThis.statesSeen += type === 'start' ? 1 : 0));
+      });
+      const watchSizes = () =>
+        canvas().evaluate((component) => {
+          const seen = (globalThis.sizesSeen = []);
+          const look = () => {
+            if (globalThis.sizesSeen !== seen) return;
+            const sizes = [...document.querySelectorAll(`[data-frame-box^="drawing-${component}-"] [data-ready]`)]
+              .flatMap((frame) => [...frame.querySelectorAll(`[studio-component-${component}]`)])
+              .filter((one) => one.checkVisibility({ checkOpacity: true, visibilityProperty: true }))
+              .map((one) => [one.offsetWidth, one.textContent.trim()]);
+            const now = JSON.stringify(sizes);
+            if (sizes.length && now !== seen.at(-1)) seen.push(now);
+            requestAnimationFrame(look);
+          };
+          look();
+        }, id);
+      const sizesSeen = async () => (await canvas().evaluate(() => globalThis.sizesSeen)).map((one) => JSON.parse(one));
+      const shownAt = async (width, { what, from = width, texts = ['Ein anderer Text', 'Noch einer'] }) => {
+        let seen = [];
+        await waitFor(
+          async () => {
+            seen = await sizesSeen();
+
+            return texts.every((text) => seen.at(-1)?.some((one) => one[1] === text && one[0] === width));
+          },
+          what,
+          60_000,
+        ).catch(() => assert.fail(`${what}: ${JSON.stringify(seen)}`));
+        await new Promise((done) => setTimeout(done, 2000));
+        const order = (await sizesSeen())
+          .map((sizes) => [...new Set(sizes.map((one) => one[0]))].join('+'))
+          .filter((one, at, all) => one !== all[at - 1]);
+        assert.deepEqual(order, [...new Set([from, width])].map(String), what);
+        await shot(`input-tables-moved-${name}-${what.replaceAll(' ', '-')}`);
+      };
+      const send = async (text) => {
+        const input = page.getByLabel('Nachricht an den Agent');
+        await input.fill(text);
+        await input.press('Enter');
+      };
+      const [before, after] = widths;
+
+      await watchSizes();
+      await pick(id);
+      await shownAt(before, { what: 'opened' });
+      assert.equal(await page.evaluate(() => globalThis.statesSeen), 0, 'the measured place builds no state');
+
+      await watchSizes();
+      await send('Ändere den Platz');
+      await shownAt(after, { what: 'edited', from: before });
+      await watchSizes();
+      await undoOnce();
+      await shownAt(before, { what: 'undone', from: after });
+      await watchSizes();
+      await redo.click();
+      await shownAt(after, { what: 'redone', from: before });
+      await watchSizes();
+      await undoOnce();
+      await shownAt(before, { what: 'undone again', from: after });
+
+      await pick('Startseite');
+      await waitFor(
+        async () => (await framesOf()).some((frame) => frame.id === 'page:desktop' && frame.ready),
+        'the page again',
+        60_000,
+      );
+      await redo.click();
+      await waitFor(
+        async () =>
+          (await canvas()
+            .locator(`[data-frame-id="page:desktop"][data-ready] [studio-component-${id}]`)
+            .evaluateAll((all) => all.find((one) => one.checkVisibility())?.offsetWidth)) === after,
+        'the page with the step taken again',
+        60_000,
+      );
+      await watchSizes();
+      await pick(id);
+      await shownAt(after, { what: 'opened after the step' });
+
+      await watchSizes();
+      await send('Zeichne noch einen Zustand');
+      await shownAt(after, { what: 'drawn anew', texts: ['Ein anderer Text', 'Noch einer', 'Ein dritter'] });
     },
   );
 
