@@ -128,12 +128,19 @@ const shownCellsIn = (table: HTMLTableElement) =>
 const measureOf = (table: HTMLTableElement, room: number) =>
   [room, ...shownCellsIn(table).map((cell) => `${cell.dataset['useColumn']} ${cell.offsetWidth}`)].join('\n');
 
-export const layOutValueTables = (drawing: HTMLElement, renderer: AngularRenderer) => {
+export const layOutValueTables = (
+  drawing: HTMLElement,
+  { renderer, isSizeDue = false }: { renderer: AngularRenderer; isSizeDue?: boolean },
+) => {
   const room = drawing.ownerDocument.documentElement.clientWidth - 2 * FIT_PADDING;
   const tables = [...stackableValueTablesIn(drawing)];
-  if (room <= 0 || !tables.length) return false;
   const isStacked = (table: HTMLTableElement) => table.hasAttribute(STACKED_ATTRIBUTE);
-  if (tables.every((table) => measuredTables.get(table) === measureOf(table, room))) return tables.some(isStacked);
+  const isLaidOut = room <= 0 || tables.every((table) => measuredTables.get(table) === measureOf(table, room));
+  if (isLaidOut) {
+    if (isSizeDue) sizeTitles(drawing, renderer);
+
+    return tables.some(isStacked);
+  }
   const previousTitleSize = drawing.style.getPropertyValue(TITLE_SIZE_PROPERTY);
   // Order: measure each grid at the base title size so stacked titles cannot feed back into the decision.
   if (previousTitleSize) renderer.setCssProperty(drawing, TITLE_SIZE_PROPERTY, null);
@@ -146,7 +153,7 @@ export const layOutValueTables = (drawing: HTMLElement, renderer: AngularRendere
     if (isTooWide) renderer.setAttribute(table, STACKED_ATTRIBUTE, '');
     resizeTitles ||= isTooWide || wasStacked;
   }
-  if (resizeTitles) sizeTitles(drawing, renderer);
+  if (resizeTitles || isSizeDue) sizeTitles(drawing, renderer);
   else if (previousTitleSize) renderer.setCssProperty(drawing, TITLE_SIZE_PROPERTY, previousTitleSize);
   for (const table of tables) measuredTables.set(table, measureOf(table, room));
 

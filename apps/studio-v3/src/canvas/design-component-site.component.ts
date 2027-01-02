@@ -1701,9 +1701,14 @@ export class DesignComponentSiteComponent {
     this.valueTable.set(table);
     if (target && this.page()?.drawingOf) leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
     if (target && this.isSdkDrawing()) placeUses(target, { width: this.width(), renderer: this.renderer });
+    const responsiveTable =
+      target && drawingOf && !this.comparesDrawings() && stackableValueTablesIn(target).length ? target : null;
     // Order: after the uses have their place. Before it a drawing is as wide as its page, and its titles would be sized for that.
+    // A table of values is stacked first, which changes its width.
     const showsTrial = !!target && this.triedIn === target;
-    if (target && drawingOf && !showsTrial) sizeTitles(target, this.renderer);
+    if (responsiveTable && !showsTrial)
+      layOutValueTables(responsiveTable, { renderer: this.renderer, isSizeDue: true });
+    else if (target && drawingOf && !showsTrial) sizeTitles(target, this.renderer);
     this.triedIn = this.isTried() ? target : null;
     const isTrialOver = showsTrial && !this.triedIn;
     this.watchOpened(target);
@@ -1730,12 +1735,10 @@ export class DesignComponentSiteComponent {
       !!this.shownInputs();
     if (target || !use) this.aloneMissing.set(!target);
     if (target && use) this.showUse(target, { alone, use, values });
-    const responsiveTable =
-      target && drawingOf && !this.comparesDrawings() && stackableValueTablesIn(target).length ? target : null;
     const measure = () => {
       if (this.kept || (target && this.measuredAlone() && this.isScreenUsed())) return;
       if (responsiveTable) {
-        const stacked = layOutValueTables(responsiveTable, this.renderer);
+        const stacked = layOutValueTables(responsiveTable, { renderer: this.renderer });
         this.valueTable.set(table ?? (stacked ? responsiveTable : null));
       }
       this.tableUseSize.set(

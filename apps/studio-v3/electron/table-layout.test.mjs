@@ -53,7 +53,7 @@ test('warehouse dispatch stacks value cells with one Default and keeps their for
   const usesIn = () => shown.map((cell) => cell.querySelector('[data-use]'));
   const uses = usesIn();
   markStates(host, { component: 'studio-component-dispatch', renderer });
-  layOutValueTables(drawing, renderer);
+  layOutValueTables(drawing, { renderer });
 
   assert.ok(table.hasAttribute('data-use-stacked'));
   assert.deepEqual(
@@ -68,18 +68,18 @@ test('warehouse dispatch stacks value cells with one Default and keeps their for
   assert.equal(table.offsetWidth, 1280);
 
   for (const cell of table.querySelectorAll('[data-use-column=":hover"]')) cell.setAttribute('data-use-left', '');
-  layOutValueTables(drawing, renderer);
+  layOutValueTables(drawing, { renderer });
   assert.ok(table.hasAttribute('data-use-stacked'));
   assert.ok(table.querySelector('[data-use-line="Default"] [data-use-column=":hover"]').hasAttribute('data-use-left'));
 
   for (const cell of table.querySelectorAll('[data-use-column^=":"]')) cell.setAttribute('data-use-left', '');
-  layOutValueTables(drawing, renderer);
+  layOutValueTables(drawing, { renderer });
   assert.equal(table.hasAttribute('data-use-stacked'), false);
 });
 
 test('a club roster stacks a row named Hover and writes Hover once for its matching state', () => {
   const { drawing, table, cells } = tableIn({ width: 1280, tag: 'article', titles: ['Hover', 'Home · Junior'] });
-  layOutValueTables(drawing, renderer);
+  layOutValueTables(drawing, { renderer });
 
   assert.ok(table.hasAttribute('data-use-stacked'));
   assert.deepEqual(
@@ -100,7 +100,7 @@ test('a club roster stacks a row named Hover and writes Hover once for its match
 test('an intrinsically narrow SDK link keeps its value grid and its column and row headings', () => {
   const { drawing, table, cells } = tableIn({ width: 108, tag: 'a', titles: ['Member', 'Guest'], isUse: false });
   const before = table.outerHTML;
-  layOutValueTables(drawing, renderer);
+  layOutValueTables(drawing, { renderer });
 
   assert.equal(table.hasAttribute('data-use-stacked'), false);
   assert.equal(table.outerHTML, before);
@@ -120,9 +120,9 @@ test('a table changes its layout with a late width and a new room, and is left a
   );
   const isStackedAfter = (change) => {
     Object.assign(size, change);
-    layOutValueTables(drawing, counting);
+    layOutValueTables(drawing, { renderer: counting });
     const written = writes;
-    layOutValueTables(drawing, counting);
+    layOutValueTables(drawing, { renderer: counting });
     assert.equal(writes, written);
 
     return table.hasAttribute('data-use-stacked');
