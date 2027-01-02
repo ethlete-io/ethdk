@@ -84,14 +84,14 @@ test(
         .locator('.et-tree-node-label')
         .filter({ has: page.locator('[title="Szenenbild einer Serie"]') })
         .first();
-      const folded = explorer.locator('.et-tree-node[aria-expanded="false"] .et-tree-node-label');
-      await waitFor(async () => {
-        if (await picture.isVisible()) return true;
-        await folded.last().click({ timeout: 2000 });
-        await page.keyboard.press('ArrowRight');
-
-        return false;
-      }, 'the row of the picture');
+      const outline = explorer.getByRole('tree', { name: 'Aufbau' });
+      for (const level of [1, 2]) {
+        const row = outline
+          .locator(`.et-tree-node[aria-level="${level}"]`)
+          .filter({ has: page.locator('[title="Serien"]') });
+        await row.and(page.locator('[aria-expanded="false"]')).locator('.et-tree-node-chevron').click();
+        await row.and(page.locator('[aria-expanded="true"]')).waitFor();
+      }
       await picture.click();
       await page.locator('[data-image-list]').waitFor();
       assert.equal(await page.locator('[data-image-entry]').count(), 7);
