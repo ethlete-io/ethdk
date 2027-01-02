@@ -1014,7 +1014,7 @@ export class StudioShellComponent {
         const alone = this.aloneComponent();
         const productId = this.design()?.productId;
 
-        return (alone && productId && this.bridge.sdkLeaving()[productId]?.[`own:${alone.id}`]) || {};
+        return (alone && productId && this.bridge.sdkLeaving()[productId]?.parts[`own:${alone.id}`]) || {};
       }),
   });
   private firstDrawingId = computed(() => {
@@ -1390,21 +1390,30 @@ export class StudioShellComponent {
 
     return value && `${this.selected()}:${value}`;
   });
-  /** What leaves the drawings of the open SDK component, as it was known when it was opened. */
-  private sdkLeaving = linkedSignal<string | null, LeavingDrawings>({
-    source: this.openSdkKey,
-    computation: () =>
-      untracked(() => {
-        const row = this.aloneSdkRow();
-        const productId = this.design()?.productId;
+  private toldSdkLeaving = computed(
+    () => {
+      const value = this.aloneSdkValue();
+      const told = this.bridge.sdkLeaving()[this.design()?.productId ?? ''];
+      const id = value && sdkPartIdOf(value);
+      const waiting = id ? told?.waiting[id] : undefined;
 
-        return (row && productId && this.bridge.sdkLeaving()[productId]?.[sdkPartIdOf(row.value)]) || {};
-      }),
+      return { leaving: waiting ?? ((id && told?.parts[id]) || {}), isWaiting: !!waiting };
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  /** What leaves the drawings of the open SDK component: the first answer since it was opened, until then all but its use at rest. */
+  private sdkLeaving = linkedSignal<
+    { key: string | null; told: { leaving: LeavingDrawings; isWaiting: boolean } },
+    { leaving: LeavingDrawings; isWaiting: boolean }
+  >({
+    source: () => ({ key: this.openSdkKey(), told: this.toldSdkLeaving() }),
+    computation: ({ key, told }, previous) =>
+      previous && previous.source.key === key && !previous.value.isWaiting ? previous.value : told,
   });
   private sdkDrawn = computed(() => {
     const row = this.aloneSdkRow();
     const id = row && sdkPartIdOf(row.value);
-    const leaving = this.sdkLeaving();
+    const { leaving } = this.sdkLeaving();
 
     return (
       (this.design()?.pages ?? []).flatMap(({ page }) => {
@@ -1849,15 +1858,20 @@ export class StudioShellComponent {
 
     return width ? width - CANVAS_PADDING * 2 : null;
   });
+  private openSdkView = computed(() => {
+    const value = this.aloneSdkValue();
+
+    return value && `${value}${this.sdkLeaving().isWaiting ? ':rest' : ''}`;
+  });
   protected fitKey = computed(
     () =>
-      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}`,
+      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? this.openSdkView() ?? ''}`,
   );
   private restViewKey = computed(() => {
     const alone = this.aloneComponent();
     const drawing = alone && [alone.pickedId, alone.id, this.firstDrawingId()].join(':');
 
-    return `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${drawing ?? this.aloneSdkRow()?.value ?? ''}`;
+    return `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${drawing ?? this.openSdkView() ?? ''}`;
   });
   /** Not for drawings that are shown already: the measured page would be seen beside them. */
   private isMeasuredBeside = computed(
@@ -2159,6 +2173,13 @@ export class StudioShellComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    effect(() => {
+      const productId = this.design()?.productId;
+      const own = this.aloneComponent()?.id;
+      const sdk = this.aloneSdkValue();
+      const part = own ? `own:${own}` : sdk && sdkPartIdOf(sdk);
+      if (productId && part) this.bridge.openComponent(productId, part);
+    });
     effect(() => {
       const project = this.project();
       if ((project?.path ?? null) === this.restoredProject) return;

@@ -368,7 +368,13 @@ export type TriedPair = {
 
 export type LeavingDrawings = Record<string, LeavingRows>;
 
-export type SdkLeaving = { type: 'sdk-leaving'; productId: string; parts: Record<string, LeavingDrawings> };
+/** `waiting` holds what leaves a component until it is compared. */
+export type SdkLeaving = {
+  type: 'sdk-leaving';
+  productId: string;
+  parts: Record<string, LeavingDrawings>;
+  waiting: Record<string, LeavingDrawings>;
+};
 
 export type PageLook = {
   direction: Omit<Direction, 'sample' | 'foundations'>;
@@ -873,6 +879,8 @@ export type StudioApi = {
   rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
+  /** The component whose view is open: it is compared before all others. */
+  openComponent: (request: { productId: string; part: string }) => Promise<void>;
   showPage: (request: { key: string; productId: string; pageId: string }) => Promise<void>;
   undoState: (request: { key: string; productId: string; isOffered?: boolean }) => Promise<Steps>;
   redoState: (request: { key: string; productId: string }) => Promise<Steps>;

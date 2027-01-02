@@ -364,6 +364,29 @@ test('what leaves is told with the answer and taken back by an edit', async (t) 
   await again;
 });
 
+test('the component that is opened is compared before all that wait, until then only its use at rest is seen', async (t) => {
+  const { folder, part, state } = productOf(t);
+  const ids = ['eins', 'zwei', 'drei'];
+  state.pages[0].page.sdkParts = ids.map((id) => ({ ...part, id }));
+  const answered = [];
+  const told = [];
+  const { warm, open } = alikeWith([STEADY], {
+    pauseMs: 20,
+    onAnswer: ({ part: id }) => answered.push(id),
+    onLeaving: (_, parts, waiting) => told.push({ parts, waiting }),
+  });
+  const run = warm(folder, state);
+  open(basename(folder), 'drei');
+  await run;
+  assert.deepEqual(answered, ['drei', 'eins', 'zwei']);
+  assert.deepEqual(
+    told[0].waiting.drei['feld-states'].ids,
+    ROWS.filter((id) => id !== 'rest'),
+  );
+  assert.deepEqual(Object.keys(told[1].waiting), ['eins', 'zwei']);
+  assert.ok(told[1].parts.drei);
+});
+
 test('a value beside its states leaves only when it looks like the component at rest in every one', () => {
   const values = {
     'fuge=eng': { rest: 10, ':hover': 20, ':active': 10 },

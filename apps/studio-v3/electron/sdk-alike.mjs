@@ -603,6 +603,17 @@ export const leavingOwnOf = (folder, part, shots, views = []) => {
   );
 };
 
+/** What leaves the drawings of `part` while only its use at rest shall be seen. */
+const restOnlyOf = (folder, { drawings }) =>
+  Object.fromEntries(
+    drawings.map((drawing, at) => {
+      const ids = new Set(Object.values(titlesOf(folder, drawing)).flatMap((titles) => [...titles.keys()]));
+      ids.delete(REST_ROW);
+
+      return [drawing.id, { ids: [...ids], names: {}, ...(at && { isGone: true }) }];
+    }),
+  );
+
 const ownPartsOf = (page) =>
   (page.components ?? []).flatMap((component) =>
     component.drawings?.some(({ isTable }) => isTable)
@@ -691,6 +702,8 @@ export const sdkAlikeOf = ({
   const answers = new Map();
   const runs = new Map();
   const firstUses = new Map();
+  const opened = new Map();
+  let wake = () => undefined;
   let last = Promise.resolve();
   let frames = 0;
   const heldKey = (folder, part) => `${folder}|${part.id}`;
@@ -932,7 +945,7 @@ export const sdkAlikeOf = ({
   };
 
   /** Tells by component what leaves the drawings of `parts`; one without an answer for what the files hold now is not in it. */
-  const tellLeaving = (folder, parts) => {
+  const tellLeaving = (folder, parts, waiting = new Set()) => {
     const held = parts.filter((part) => answers.get(heldKey(folder, part))?.rows);
     const stand = held.length ? placeStandOf(folder) : undefined;
     onLeaving(
@@ -946,7 +959,25 @@ export const sdkAlikeOf = ({
             : [];
         }),
       ),
+      Object.fromEntries(
+        parts.flatMap((part) => (!part.isOwn && waiting.has(part.id) ? [[part.id, restOnlyOf(folder, part)]] : [])),
+      ),
     );
+  };
+
+  /** Resolves with the next component to compare: the one that is open as soon as no render is waited for, else the first one after a pause. */
+  const nextOf = async (folder, due, isCurrent) => {
+    const openOne = () => due.findIndex(({ part }) => part.id === opened.get(basename(folder)));
+    for (let isPaused = false; isCurrent(); isPaused = true) {
+      const at = openOne();
+      if (!isBusy() && (at >= 0 || isPaused)) return due.splice(Math.max(at, 0), 1)[0];
+      await new Promise((resolve) => {
+        wake = resolve;
+        setTimeout(resolve, at >= 0 ? batchPauseMs : pauseMs);
+      });
+    }
+
+    return null;
   };
 
   /** Starts on what has no answer yet and throws an older run of the product away. `folder` is the one the files of `state` lie in. */
@@ -966,22 +997,32 @@ export const sdkAlikeOf = ({
     const components = (state.pages ?? []).flatMap(({ page }) =>
       (page?.components ?? []).map(({ id }) => ({ id: `${OWN_PART}${id}`, attribute: `${OWN_ATTRIBUTE}${id}` })),
     );
-    tellLeaving(folder, all);
     const due = [...parts.values()].map((one) => ({
       ...one,
       viewed: [...all, ...components],
       state: shown,
       isLastTry: false,
     }));
+    const waiting = new Set(
+      all.flatMap((part) =>
+        answers.get(heldKey(folder, part))?.key !== pictureKeyOf(folder, part) &&
+        part.drawings.some((drawing) => rowCountOf(folder, drawing))
+          ? [part.id]
+          : [],
+      ),
+    );
+    tellLeaving(folder, all, waiting);
     last = last.then(async () => {
-      for (const one of due) {
-        do await new Promise((resolve) => setTimeout(resolve, pauseMs));
-        while (isCurrent() && isBusy());
-        if (!isCurrent()) return;
+      while (due.length) {
+        const one = await nextOf(folder, due, isCurrent);
+        if (!one) return;
         try {
           if (await compare(folder, one, { isCurrent, isLastTry: one.isLastTry }))
             due.push({ ...one, isLastTry: true });
-          else if (isCurrent()) tellLeaving(folder, all);
+          else if (isCurrent()) {
+            waiting.delete(one.part.id);
+            tellLeaving(folder, all, waiting);
+          }
         } catch (error) {
           if (error.isGivenUp) due.push(one);
         }
@@ -1030,7 +1071,12 @@ export const sdkAlikeOf = ({
 
     return run && warm(folder, run.state);
   };
+  /** Puts the comparison of the component `id` of a product in front of all that wait. */
+  const open = (productId, id) => {
+    opened.set(productId, id);
+    wake();
+  };
   const stop = () => runs.clear();
 
-  return { warm, placeKnown, alikeOf, pairsOf, stop };
+  return { warm, open, placeKnown, alikeOf, pairsOf, stop };
 };

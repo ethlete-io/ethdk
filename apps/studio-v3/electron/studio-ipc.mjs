@@ -216,7 +216,7 @@ export function registerStudioIpc({
         sdkUsesLogged(inputs);
         for (const key of watch.keysOn(basename(folder))) void watch.refresh(key, basename(folder));
       },
-      onLeaving: (folder, parts) => emit({ type: 'sdk-leaving', productId: basename(folder), parts }),
+      onLeaving: (folder, parts, waiting) => emit({ type: 'sdk-leaving', productId: basename(folder), parts, waiting }),
     });
   const watch = productWatchOf({
     onShown: (folder, state) => void sdkAlike?.warm(folder, state),
@@ -1542,6 +1542,7 @@ export function registerStudioIpc({
       // Not told by the reply: the window can read that before the state, and would show the page left for a moment.
       emit({ key, type: 'page-shown', pageId: id });
     },
+    'component:open': (_event, { productId, part }) => sdkAlike?.open(productId, part),
     'option:adopt': async (
       _event,
       {

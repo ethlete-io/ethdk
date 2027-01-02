@@ -100,11 +100,11 @@ class StudioBridge {
     this.events$.pipe(
       filter((event) => event.type === 'sdk-leaving'),
       scan(
-        (held, { productId, parts }) => ({ ...held, [productId]: parts }),
-        {} as Record<string, SdkLeaving['parts']>,
+        (held, { productId, parts, waiting }) => ({ ...held, [productId]: { parts, waiting } }),
+        {} as Record<string, Pick<SdkLeaving, 'parts' | 'waiting'>>,
       ),
     ),
-    { initialValue: {} as Record<string, SdkLeaving['parts']> },
+    { initialValue: {} as Record<string, Pick<SdkLeaving, 'parts' | 'waiting'>> },
   );
 
   /** Per chat the steps and writes of the person still running, and the key pressed since: only their end tells what is offered. */
@@ -245,6 +245,10 @@ class StudioBridge {
         throw error;
       }),
     );
+  }
+
+  public openComponent(productId: string, part: string) {
+    void this.api?.openComponent({ productId, part });
   }
 
   public addComment(chat: Chat, comment: CommentDraft) {

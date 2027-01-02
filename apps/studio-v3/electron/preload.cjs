@@ -30,6 +30,7 @@ if (isShellEntry)
     rememberView: (change) => ipcRenderer.invoke('view:remember', change),
     watchProduct: (request) => ipcRenderer.invoke('product:watch', request),
     showPage: (request) => ipcRenderer.invoke('page:show', request),
+    openComponent: (request) => ipcRenderer.invoke('component:open', request),
     adopt: (request) => ipcRenderer.invoke('option:adopt', request),
     undoState: (request) => ipcRenderer.invoke('state:undo', request),
     redoState: (request) => ipcRenderer.invoke('state:redo', request),
