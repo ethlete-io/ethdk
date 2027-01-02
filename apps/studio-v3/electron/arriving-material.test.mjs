@@ -273,8 +273,8 @@ for (const [what, write] of [
   test(`an undo asked for while ${what} is written goes out once`, async (t) => {
     const studio = await studioOf(t);
     const { bridge, chat, reads, emit } = studio;
-    bridge.stepByKey(chat(), 'undo');
-    assert.deepEqual(stepsOf(studio), [], 'nothing to take back');
+    bridge.stepByKey(chat(), 'redo');
+    assert.deepEqual(stepsOf(studio), [], 'nothing to bring back');
 
     write(studio);
     await settle();
@@ -312,6 +312,19 @@ test('a redo asked for while its undo runs goes out at its end', async (t) => {
   reads.at(-1).resolve({});
   await settle();
   assert.deepEqual(stepsOf(studio), ['undoState', 'redoState'], 'not offered at the end');
+  assert.equal(chat().stepping, false);
+});
+
+test('an undo key goes out before the edit on the page is offered as a step, the closed button does not', async (t) => {
+  const studio = await studioOf(t);
+  const { bridge, chat, reads } = studio;
+  assert.equal(chat().steps.undo, false);
+  bridge.step(chat(), 'undo');
+  assert.deepEqual(stepsOf(studio), []);
+  bridge.stepByKey(chat(), 'undo');
+  assert.deepEqual(stepsOf(studio), ['undoState']);
+  reads.at(-1).resolve({});
+  await settle();
   assert.equal(chat().stepping, false);
 });
 

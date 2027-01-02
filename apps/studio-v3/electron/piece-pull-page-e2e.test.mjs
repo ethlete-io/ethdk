@@ -437,9 +437,11 @@ describe('the mark of a pulled piece', { concurrency: 3 }, () => {
         await waitFor(async () => (await shown()) !== first, 30_000);
         await app.rests(keys);
         assert.equal(await app.markedIn(frame, keys), keys[0], `${path}: the change leaves the mark`);
-        await app.page.waitForTimeout(1500);
         await app.page.keyboard.press('Control+z');
-        await waitFor(async () => (await app.sourceOf(path)) === before && (await shown()) === first, 30_000);
+        await waitFor(
+          async () => (await app.sourceOf(path)) === before && (await shown()) === first,
+          `${path}: the undo is back`,
+        );
         await app.rests(keys);
         app.onlyOn(await app.seen(), keys[0], `${path}: no sibling is marked`);
         assert.equal(await app.markedIn(frame, keys), keys[0], `${path}: its undo leaves the mark`);
@@ -447,7 +449,12 @@ describe('the mark of a pulled piece', { concurrency: 3 }, () => {
       await app.drag({ file: PAGE, frame, keys });
       await writeFile(join(app.product(), css), `${files[css]} :host { color: rgb(40, 160, 40); }`);
       await waitFor(async () => (await shown()) !== first, 30_000);
-      await app.page.waitForTimeout(1500);
+      const isListed = () =>
+        window.ng
+          .getComponent(document.querySelector('et-state-list'))
+          .chat()
+          .states.some(({ isCurrent, isOutside }) => isCurrent && isOutside);
+      await waitFor(() => app.page.evaluate(isListed), 'the edit stands in the history');
       await app.mark({ frame, keys });
       await app.step({ file: PAGE, keys, order: keys, back: 2, what: 'jump' });
     });

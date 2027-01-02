@@ -1197,7 +1197,8 @@ export function registerStudioIpc({
   };
   const stepOfState =
     (direction, what) =>
-    async (_event, { key, productId, state = null }) => {
+    async (_event, { key, productId, state = null, isOffered = true }) => {
+      if (!isOffered && landings.has(productId) && unkept.has(productId)) return { undo: false, redo: false };
       const folder = productFolderOf(productId);
       const dir = statesDirOf(app.getPath('userData'), run.project, productId);
       const isBeside = await isWorkedOnOnceBound(productId);

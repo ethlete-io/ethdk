@@ -590,9 +590,16 @@ class StudioBridge {
   private stepOrSayWhy(chat: Chat, direction: StepDirection) {
     const current = this.chats()[chat.key];
     const text = current?.steps.offSteps?.[direction];
+    if (current && !text && direction === 'undo' && !current.steps.undo) return this.undoUnoffered(current);
     if (!current || !text) return this.step(chat, direction);
     const last = current.items.at(-1);
     if (last?.kind !== 'error' || last.text !== text) this.local$.next({ key: chat.key, type: 'error', text });
+  }
+
+  /** The page shows an edit from outside before the state that offers its undo arrives, so an undo key that is not offered is asked for all the same. */
+  private undoUnoffered(chat: Chat) {
+    const { key, productId } = chat;
+    if (productId) this.takeStep(chat, (api) => api.undoState({ key, productId, isOffered: false }));
   }
 
   private takeStep(chat: Chat, step: (api: StudioApi) => Promise<Steps>) {

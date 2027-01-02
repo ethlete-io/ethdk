@@ -862,7 +862,7 @@ export type StudioApi = {
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
   showPage: (request: { key: string; productId: string; pageId: string }) => Promise<void>;
-  undoState: (request: { key: string; productId: string }) => Promise<Steps>;
+  undoState: (request: { key: string; productId: string; isOffered?: boolean }) => Promise<Steps>;
   redoState: (request: { key: string; productId: string }) => Promise<Steps>;
   goToState: (request: { key: string; productId: string; state: string }) => Promise<Steps>;
   addComment: (request: {
