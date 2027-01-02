@@ -141,6 +141,20 @@ test('a source without a class is a broken variant and stays untouched', (t) => 
   assert.equal(readFileSync(file, 'utf8'), broken);
 });
 
+test('a source that is empty while it is being written stays untouched, and the class that follows is kept', (t) => {
+  const dir = variantDir(t, '<p data-section="a">x</p>');
+  const file = join(dir, 'page.component.ts');
+  for (const emptied of ['', '\n']) {
+    writeFileSync(file, emptied);
+    const read = scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES });
+    assert.match(read.error, /keine Klasse/u);
+    assert.equal(readFileSync(file, 'utf8'), emptied);
+  }
+  writeFileSync(file, 'export class Seite {\n  a = 1;\n}\n');
+  assert.equal(scaffoldDesignComponent(dir, NAMES, { files: PAGE_FILES }).error, undefined);
+  assert.match(readFileSync(file, 'utf8'), /a = 1;/u);
+});
+
 test('a symlinked variant folder or TS file is never followed or written', (t) => {
   const outside = mkdtempSync(join(tmpdir(), 'design-outside-'));
   const root = mkdtempSync(join(tmpdir(), 'design-root-'));

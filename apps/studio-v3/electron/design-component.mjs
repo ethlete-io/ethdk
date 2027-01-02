@@ -407,21 +407,25 @@ export function scaffoldDesignComponent(
             missingSets: missing.map(({ id }) => ({ id, place: setPlaceOf(id) })),
           }
         : {};
-      const next = designSourceOnce({
-        ...designClassOf(names),
-        ...(selector ? { selector, isBaustein: true } : {}),
-        bausteine: inFixedOrder(read.used ?? []).map((baustein) => ({
-          className: baustein.className,
-          from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
-        })),
-        imports: read.imports,
-        source: body ?? source,
-        files,
-        studioImports: read.studioImports,
-        styled: Boolean(style),
-        isCheckedWithPage,
-        dataSets,
-      });
+      // Order: a writer empties the file first, so a class written into it now would take the place of theirs.
+      const isBeingWritten = body === null && source?.trim() === '';
+      const next = isBeingWritten
+        ? null
+        : designSourceOnce({
+            ...designClassOf(names),
+            ...(selector ? { selector, isBaustein: true } : {}),
+            bausteine: inFixedOrder(read.used ?? []).map((baustein) => ({
+              className: baustein.className,
+              from: importPathOf(dir, join(baustein.dir, `${baustein.id}.component`)),
+            })),
+            imports: read.imports,
+            source: body ?? source,
+            files,
+            studioImports: read.studioImports,
+            styled: Boolean(style),
+            isCheckedWithPage,
+            dataSets,
+          });
       if (next === null)
         return { error: `${SOURCE} enthält keine Klasse, ihr Inhalt bleibt unverändert`, written: false };
       if (next === source)

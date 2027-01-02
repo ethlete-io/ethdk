@@ -678,6 +678,16 @@ test(
     );
     const fenceFile = join(roundDir, 'variante-a.component.ts');
     const unfenced = await readFile(fenceFile, 'utf8');
+    const hasLeft = async () => (await root.locator('[data-frame-box="r1:variante-a:desktop"]').count()) === 0;
+    await writeFile(fenceFile, '');
+    await waitFor(hasLeft, 'a variant whose class file is empty while it is written leaves the choice', 30_000);
+    assert.equal(await readFile(fenceFile, 'utf8'), '', 'Studio writes no class into a file that is being written');
+    await writeFile(fenceFile, unfenced);
+    await waitFor(
+      async () => (await text('r1:variante-a:desktop', '.etikett')).trim() === 'Etikett 8',
+      'the variant comes back with the class that was written',
+      30_000,
+    );
     await writeFile(
       fenceFile,
       `${unfenced}\nexport const SHELL = () => parent;\n(globalThis as any).fenceRan = true;\n`,
