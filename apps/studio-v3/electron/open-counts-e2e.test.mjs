@@ -8,6 +8,8 @@ import { inMain } from './fixtures/in-main.mjs';
 import { leavePrototype, openPrototype } from './fixtures/prototype.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
+process.env['STUDIO_V3_SDK_ALIKE_LOG'] = '1';
+
 const pageOf = (html) => ({
   'pages/start/page.html': `<section data-section="probe" data-name="Probe" style="padding: 24px">${html}</section>`,
   'pages/start/page.css': '',
@@ -41,9 +43,15 @@ const COUNT_FORCINGS = `(() => {
 for (const [name, { html, row }] of Object.entries(PRODUCTS))
   test(`${name}: opening a component looks at a drawing only for what changed in it`, async (t) => {
     const inspect = await freePort();
-    const { canvas, page, pick, shot } = await openProduct(t, pageOf(html), { args: [`--inspect=${inspect}`] });
+    const { canvas, page, pick, shot, output } = await openProduct(t, pageOf(html), { args: [`--inspect=${inspect}`] });
     await waitFor(() => canvas().locator('[data-frame-box] [data-section="probe"]').count(), 'the page');
-    await page.waitForTimeout(1500);
+    const partsIn = (log) => new Set(output().match(new RegExp(`(?<=${log} \\{"part":")[^"]+`, 'gu')));
+    // Ordering: a comparison that still runs forces states too, and a component opened before its own ends gets its drawings in two steps.
+    await waitFor(
+      () => partsIn('sdk-pairs').size && partsIn('sdk-alike').isSubsetOf(partsIn('sdk-pairs')),
+      'the end of all comparisons',
+      120_000,
+    );
     await inMain(inspect, COUNT_FORCINGS);
     await canvas().evaluate(() => {
       const counts = (window.counts = { looked: 0, rests: 0, wide: 0, passes: 0, sized: 0, forced: [], alone: [] });
