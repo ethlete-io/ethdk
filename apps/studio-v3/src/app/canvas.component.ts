@@ -837,6 +837,7 @@ export class CanvasComponent {
   public layoutAt = input.required<(zoom: number) => CanvasLayout>();
   public step = input.required<string>();
   public fitKey = input.required<string>();
+  public hasTriedInputs = input(false);
   public focusRow = input<string | null>(null);
   public newRound = input<{
     count: number;
@@ -1108,6 +1109,7 @@ export class CanvasComponent {
   private headedReveal: RevealRequest | null = null;
   private openedByStep: { key: string; row: string } | null = null;
   private fitGeometry = '';
+  private isFittedToTrial = false;
   private shownLayoutAt: ((zoom: number) => CanvasLayout) | null = null;
   private drawnKey: string | null = null;
   private lastHold: CanvasHold | null = null;
@@ -1629,7 +1631,8 @@ export class CanvasComponent {
         const layout = layoutAt(view.scale);
         const { heights } = this.measure();
         const moved = this.viewMoved || this.isZoomKept;
-        if (!layoutChangeNeedsFit(layout, { moved, heights, ...view })) return;
+        const isTrialOver = !moved && this.isFittedToTrial && !this.hasTriedInputs();
+        if (!isTrialOver && !layoutChangeNeedsFit(layout, { moved, heights, ...view })) return;
         if (this.stepViews) this.panToPage();
         else if (wasMovedAway) return;
         else if (this.isZoomKept) this.panToPage();
@@ -2522,6 +2525,7 @@ export class CanvasComponent {
 
   private placeFit(mode: 'all' | 'width', focusId: string | null) {
     this.stepViews = null;
+    this.isFittedToTrial = this.hasTriedInputs();
     // The open prototype widens the viewport: with a held width its end would keep a fit made for that width.
     if (this.prototype()) this.heldWidth = null;
     const { scale, tx, ty, row } = this.fitOf(this.held.layoutAt(), { mode, focusId });

@@ -642,6 +642,7 @@ const OPEN_WORDS = 'das Geöffnete';
               [layoutAt]="layoutAt()"
               [step]="step()"
               [fitKey]="fitKey()"
+              [hasTriedInputs]="hasTriedInputs()"
               [viewKey]="viewKey()"
               [isAwaited]="isPageAwaited()"
               [isMeasuring]="isMeasuring()"

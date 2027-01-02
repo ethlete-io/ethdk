@@ -544,6 +544,7 @@ export class DesignComponentSiteComponent {
   private alone$ = toObservable(this.alone);
   private shownAlone: AloneTarget | null = null;
   private shownFor: readonly unknown[] = [];
+  private triedIn: HTMLElement | null = null;
   // eslint-disable-next-line ethlete/no-native-observers -- `showAlone` takes the changes it has seen out of it
   private aloneChanges = new MutationObserver((changes) => this.showAloneAfter(changes));
   /** An update of the page's template rebuilds it without the alone marks, which hides it all; an effect would set them again only after a frame was painted. */
@@ -1701,7 +1702,10 @@ export class DesignComponentSiteComponent {
     if (target && this.page()?.drawingOf) leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
     if (target && this.isSdkDrawing()) placeUses(target, { width: this.width(), renderer: this.renderer });
     // Order: after the uses have their place. Before it a drawing is as wide as its page, and its titles would be sized for that.
-    if (target && drawingOf) sizeTitles(target, this.renderer);
+    const showsTrial = !!target && this.triedIn === target;
+    if (target && drawingOf && !showsTrial) sizeTitles(target, this.renderer);
+    this.triedIn = this.isTried() ? target : null;
+    const isTrialOver = showsTrial && !this.triedIn;
     this.watchOpened(target);
     const values = this.trial()?.values ?? {};
     const use = this.aloneUse();
@@ -1757,8 +1761,14 @@ export class DesignComponentSiteComponent {
       this.isMeasureDue = false;
       this.stopAloneWatch = observeBorderBoxes(watched, () => {
         // Invariant: a page at rest is hidden, so each read in it lays it out by itself, and its cells count as not shown.
-        if (this.isKept()) this.isMeasureDue = true;
-        else measure();
+        if (this.isKept()) {
+          this.isMeasureDue = true;
+
+          return;
+        }
+        // Order: only here, Angular draws the own values after `showAlone`, which would size the titles for the tried ones.
+        if (isTrialOver && target && drawingOf) sizeTitles(target, this.renderer);
+        measure();
       });
     };
     this.watchAlone();

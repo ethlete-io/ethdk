@@ -182,3 +182,71 @@ for (const [name, cases] of Object.entries(CASES)) {
     assert.deepEqual(await readTree(product, isOwn), before);
   });
 }
+
+test('tischlerei: a trial begun before the other drawings came leaves no trace after its reset', async (t) => {
+  const { page, canvas, pick } = await openProduct(t, await filesOf('tischlerei'));
+  const viewNow = async () => ({
+    zoom: await page
+      .getByText(/^\d+\s?%$/u)
+      .first()
+      .textContent(),
+    titles: await canvas().evaluate(() =>
+      [...document.querySelectorAll('[data-frame-box] [data-design-host]:not([inert]) [data-drawing]')].map(
+        (drawing) => [
+          drawing.closest('[data-frame-box]').dataset.frameBox,
+          drawing.offsetWidth,
+          drawing.style.getPropertyValue('--studio-table-title-size'),
+        ],
+      ),
+    ),
+  });
+  const settled = async (isIt, what) => {
+    let last;
+    await waitFor(async () => {
+      const before = JSON.stringify(await viewNow());
+      await page.waitForTimeout(700);
+      last = await viewNow();
+
+      return JSON.stringify(last) === before && isIt(last);
+    }, what);
+
+    return last;
+  };
+  const isFinished = ({ titles }) => titles.length > 1;
+  const inputs = page.locator('[data-section-stack="eingaben"]');
+  const size = inputs.locator('[data-input-field="size"] et-select');
+  const trySize = async () => {
+    await size.click();
+    await page
+      .locator('et-select-option')
+      .filter({ visible: true, hasText: /^\s*Xl\s*$/u })
+      .click();
+  };
+  const reset = () => inputs.getByRole('button', { name: 'Zurücksetzen' }).click();
+
+  await pick('Button');
+  await waitFor(async () => (await size.count()) === 1 && (await viewNow()).titles.length, 'the drawing at rest');
+  await trySize();
+  assert.equal((await viewNow()).titles.length, 1, 'the trial comes before the other drawings');
+  const tried = await settled(isFinished, 'the finished view with the trial');
+  await reset();
+  const after = await settled(({ titles }) => titles[0][1] < tried.titles[0][1], 'the own values');
+  if (shotDir) await page.screenshot({ path: join(shotDir, 'tischlerei-trial-at-rest-reset.png') });
+
+  await pick('Startseite');
+  await waitFor(async () => (await inputs.count()) === 0, 'the page');
+  await pick('Button');
+  const untried = await settled(isFinished, 'the view without a trial');
+  assert.deepEqual(after, untried, 'the titles and the zoom as without a trial');
+  const [first, ...variants] = after.titles.slice(0, 4).map(([, , title]) => title);
+  assert.ok(first, 'a wide table has larger titles');
+  assert.deepEqual([...new Set(variants)], [first], 'the tables of the variants have titles of one size');
+  await trySize();
+  await settled(({ titles }) => titles[0][1] > untried.titles[0][1], 'the trial in the finished view');
+  await reset();
+  assert.deepEqual(
+    await settled(({ titles }) => titles[0][1] < tried.titles[0][1], 'the own values again'),
+    untried,
+    'the same after a trial in the finished view',
+  );
+});
