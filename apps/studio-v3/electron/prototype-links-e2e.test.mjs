@@ -174,6 +174,8 @@ test('links in the prototype lead through the product', { timeout: 300_000 }, as
 test('the prototype of a variant leads to the product and back to it', { timeout: 300_000 }, async (t) => {
   const app = await openPrototype(t, { files, name: 'shop-variant' });
   const { page, product, canvas, screen, topOf, has, button, viewOf, walk, back, shot, errors } = app;
+  // Before the round: the round marks its section, and a click on a marked section opens it alone.
+  await app.pick(section[0].toUpperCase() + section.slice(1));
   const copy = copyOf(files, section);
   const source = copy.files['component.ts'] ?? 'export class Teil {}';
   const variant = {
@@ -191,7 +193,6 @@ test('the prototype of a variant leads to the product and back to it', { timeout
     }),
   );
   await writeRound(product, `${section}-round-1`, { a: { ...copy, recommended: true }, b: variant });
-  await app.pick(section[0].toUpperCase() + section.slice(1));
   await roundShown(app, { id: section, alternatives: ['a', 'b'], devices: ['desktop', 'phone'] });
   await page.locator(`[data-chip="section:${section}:r1:b:desktop"] [role="button"]`).click();
   await page.waitForTimeout(1000);
