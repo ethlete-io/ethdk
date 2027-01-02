@@ -15,9 +15,9 @@ const TYPE = 1;
 const DECLARATION_COMPONENT_VIEW = 15;
 const OWN_COMPONENT = 'studio-component-';
 
-/** The browser answers these with the size the content gave the element, or they are never seen in a picture. */
+/** The browser answers these with the size the content gave the element, or they are never seen in a picture. A variable is seen only in the properties that use it. */
 const NOT_A_LOOK =
-  /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size)|(?:perspective|transform)-origin|cursor|pointer-events|user-select|will-change|(?:transition|animation)-.*)$/u;
+  /^(?:--.*|(?:min-|max-)?(?:width|height|inline-size|block-size)|(?:perspective|transform)-origin|cursor|pointer-events|user-select|will-change|(?:transition|animation)-.*)$/u;
 /** An element itself and what its rules draw before and after it. */
 const LOOKS = ['', '::before', '::after'];
 
@@ -52,39 +52,41 @@ const allOf = (use: Element) => [use, ...use.querySelectorAll('*')];
 
 const ownElementsOf = (use: Element) => allOf(use).filter((one) => isOwnOf(use, one));
 
-type Look = ReadonlyMap<string, string>;
+/** The values of the properties that are a look, in the order of their names. */
+type Look = readonly string[];
 
-/** Reads each element once: the one at rest is compared with every state, and a look is some hundred values. */
-const looksReader = () => {
-  const isLook = new Map<string, boolean>();
+/** Every element answers with the same properties, apart from its variables. */
+const lookNamesOf = (document: Document) =>
+  [...getComputedStyle(document.documentElement)].filter((name) => !NOT_A_LOOK.test(name));
+
+/** An element that is `contents` has no box of its own, but hands its look on to what it holds. */
+const isDrawn = (element: Element): boolean =>
+  element.checkVisibility() ||
+  (getComputedStyle(element).display === 'contents' && !!element.parentElement && isDrawn(element.parentElement));
+
+/** Reads each element once: the one at rest is compared with every state. One that is not drawn has no look; the browser works out each of its values anew. */
+const looksReader = (names: readonly string[]) => {
   const known = new Map<Element, ReadonlyMap<string, Look | null>>();
-  const isLookName = (name: string) => {
-    const is = isLook.get(name) ?? !NOT_A_LOOK.test(name);
-    isLook.set(name, is);
-
-    return is;
-  };
   const lookOf = (element: Element, pseudo: string): Look | null => {
     const style = getComputedStyle(element, pseudo || undefined);
     if (pseudo && style.content === 'none') return null;
 
-    return new Map([...style].filter(isLookName).map((name) => [name, style.getPropertyValue(name)]));
+    return names.map((name) => style.getPropertyValue(name));
   };
 
   return (element: Element) => {
-    const looks = known.get(element) ?? new Map(LOOKS.map((pseudo) => [pseudo, lookOf(element, pseudo)]));
+    const looks =
+      known.get(element) ?? new Map(LOOKS.map((pseudo) => [pseudo, isDrawn(element) ? lookOf(element, pseudo) : null]));
     known.set(element, looks);
 
     return looks;
   };
 };
 
-const changesOf = (rest: Look | null | undefined, now: Look | null | undefined) =>
-  [...(now ?? rest ?? new Map<string, string>()).keys()].flatMap((name) => {
-    const [from, to] = [rest?.get(name), now?.get(name)];
-
-    return from === to ? [] : [`${name}: ${from} > ${to}`];
-  });
+const changesOf = (names: readonly string[], { rest, now }: { rest?: Look | null; now?: Look | null }) =>
+  rest || now
+    ? names.flatMap((name, at) => (rest?.[at] === now?.[at] ? [] : [`${name}: ${rest?.[at]} > ${now?.[at]}`]))
+    : [];
 
 const SLOT_IN_CELL = ':scope > :not([data-use-cell-title])';
 
@@ -129,7 +131,7 @@ const heldByIn = (use: Element, inState: Element) => {
 };
 
 /** Tells for the rows and cells of a drawing that are shown in a state of the browser what of the component itself changes; null for any other. */
-export const ownChangesIn = () => {
+export const ownChangesIn = (document: Document) => {
   const known = new Map<Element, Element[]>();
   const elementsOf = (use: Element) => {
     const own = known.get(use) ?? ownElementsOf(use);
@@ -137,7 +139,8 @@ export const ownChangesIn = () => {
 
     return own;
   };
-  const looksOf = looksReader();
+  const names = lookNamesOf(document);
+  const looksOf = looksReader(names);
   const changeBetween = (rests: readonly Element[], all: readonly Element[]) =>
     rests.length === all.length
       ? all
@@ -145,7 +148,7 @@ export const ownChangesIn = () => {
             const atRest = looksOf(rests[at] as Element);
 
             return [...looksOf(element)].flatMap(([pseudo, look]) =>
-              changesOf(atRest.get(pseudo), look).map((change) => `${at}${pseudo} ${change}`),
+              changesOf(names, { rest: atRest.get(pseudo), now: look }).map((change) => `${at}${pseudo} ${change}`),
             );
           })
           .join('\n')

@@ -1091,7 +1091,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
           ),
         );
       })
-      .then((frames) => ({ frames, changeOf: sdkPart.readsOwnChanges ? ownChangesIn() : null }))
+      .then((frames) => ({ frames, changeOf: sdkPart.readsOwnChanges ? ownChangesIn(win.document) : null }))
       .then(({ frames, changeOf }) => ({
         frames: frames.map(({ id: frameId, optionId, device, w, h }): RenderedFrame => {
           const element = boxOf(frameId);
