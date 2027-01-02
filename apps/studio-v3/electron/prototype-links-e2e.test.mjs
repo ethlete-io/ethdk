@@ -223,3 +223,29 @@ test('the prototype of a variant leads to the product and back to it', { timeout
   assert.equal(await canvas().locator(`[data-frame-box="section:${section}:r1:b:desktop"] .variante`).count(), 1);
   assert.deepEqual(errors, []);
 });
+
+test('the prototype shows the variant picked while its section still opens', { timeout: 120_000 }, async (t) => {
+  const app = await openPrototype(t, { files, name: 'shop-early' });
+  const { page, product, screen, has, button, shot, errors } = app;
+  const copy = copyOf(files, section);
+  const html = `${copy.files.html}<p class="variante">Nur in der Variante</p>`;
+  const variant = { files: { ...copy.files, html } };
+  await writeRound(product, `${section}-round-1`, { a: { ...copy, recommended: true }, b: variant });
+  await waitFor(
+    () =>
+      page.evaluate(
+        (id) => window.ng.getComponent(document.querySelector('et-studio-shell')).markedSection() === id,
+        section,
+      ),
+    'the mark of the round',
+    20_000,
+  );
+  await roundShown(app, { id: section, alternatives: ['a', 'b'], devices: ['desktop', 'phone'] });
+  await app.pick(section[0].toUpperCase() + section.slice(1));
+  await page.locator(`[data-chip="section:${section}:r1:b:desktop"] [role="button"]`).click();
+  await button.click();
+  await waitFor(() => has('.variante'), 'the page of the picked variant', 20_000);
+  await waitFor(() => screen.locator('.variante').isVisible(), 'the picked variant', 20_000);
+  await shot('variant');
+  assert.deepEqual(errors, []);
+});

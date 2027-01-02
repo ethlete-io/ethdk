@@ -72,6 +72,11 @@ export const firstSeenIn = (host: HTMLElement, attribute: string) =>
     isSeenIn(host, { element, isDrawnOnly: false }),
   ) ?? null;
 
+/** Ends on `host` itself what `showBausteinAlone` hides, for a page that shows whole. */
+export const showPageWhole = (host: HTMLElement, renderer: AngularRenderer) => {
+  for (const name of [PATH_ATTRIBUTE, EVEN_GROUND_ATTRIBUTE]) renderer.removeAttribute(host, name);
+};
+
 /** Shows of the page under `host` only the Baustein `alone` places at `place`, or the first element to be seen of `alone`; the rest of the page keeps its room, so the element looks and measures as on the page. Null when the page shows none, then nothing of the page shows. */
 export const showBausteinAlone = (
   host: HTMLElement,

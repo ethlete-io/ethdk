@@ -101,6 +101,7 @@ import {
   groundsBeyondPageOf,
   isSameBox,
   showBausteinAlone,
+  showPageWhole,
   shownUseIn,
   tableUseSizeOf,
 } from './baustein-alone';
@@ -2040,6 +2041,7 @@ export class DesignComponentSiteComponent {
     else this.reveal();
     this.unmount();
     const host = this.host().nativeElement;
+    if (!this.alone()) showPageWhole(host, this.renderer);
     if (isStaged) this.setUnseen(true);
     // eslint-disable-next-line ethlete/no-dom-query -- the screen of the prototype is drawn above the frames
     if (host.closest('[data-screen]')) {
