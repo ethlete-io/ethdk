@@ -138,20 +138,22 @@ const tablesIn = ({ frame, names }) =>
               }),
           ),
         ),
+        cells: [...table.querySelectorAll('[data-use-line]')].flatMap((line) => {
+          const lookIn = (cell) => getComputedStyle(cell.querySelector(frame) ?? cell);
+          const rest = line.querySelector('td[data-use-column="rest"]');
+
+          return [...line.querySelectorAll('td[data-use-column^=":"]')].map((cell) => ({
+            at: `${site.dataset.frameId} ${line.dataset.useLine} ${cell.dataset.useColumn}`,
+            state: cell.dataset.useColumn,
+            isShown: cell.checkVisibility(),
+            change: JSON.stringify(
+              names.flatMap((name) => (lookIn(cell)[name] === lookIn(rest)[name] ? [] : [[name, lookIn(cell)[name]]])),
+            ),
+          }));
+        }),
       },
     ];
   });
-
-/** The states that look different in a table and are not shown with the use at rest: the others leave it. */
-const ALL_HEADS = ['Default', 'Hover', 'Focus', 'Active'];
-const STATE_HEADS = {
-  box: ['Default', 'Focus', 'Active'],
-  underline: ALL_HEADS,
-  fill: ALL_HEADS,
-  'label-mode': ALL_HEADS,
-  variant: ALL_HEADS,
-  'label-position': ALL_HEADS,
-};
 
 for (const [name, { files }] of Object.entries(PRODUCTS))
   test(`${name}: every value of an input stands beside its own hover, focus and active look`, async (t) => {
@@ -174,10 +176,15 @@ for (const [name, { files }] of Object.entries(PRODUCTS))
     await page.waitForTimeout(1500);
     tables = await read();
     await shot(`${name}-values`);
-    const headsOf = (own) => tables.find(({ id }) => id.startsWith(`drawing-sdk-forms/form-field-${own}:`))?.heads;
+    const cells = tables.flatMap((table) => table.cells);
+    const shownChanges = new Set(cells.filter(({ isShown }) => isShown).map(({ state, change }) => state + change));
+    const left = cells.filter(({ isShown }) => !isShown);
+    assert.deepEqual(new Set(cells.map(({ state }) => state)), new Set([':hover', ':focus-visible', ':hover:active']));
+    assert.ok(left.length, 'a state that changes nothing new leaves its table');
     assert.deepEqual(
-      Object.fromEntries(Object.keys(STATE_HEADS).map((own) => [own, headsOf(own)?.slice(0, 4)])),
-      STATE_HEADS,
+      left.filter(({ state, change }) => change !== '[]' && !shownChanges.has(state + change)).map(({ at }) => at),
+      [],
+      'each look of a state that leaves a table stands in another one',
     );
     const hovered = tables.flatMap(({ lines }) => lines.filter((line) => ':hover' in line));
     assert.ok(new Set(hovered.map((line) => line[':hover'])).size > 1, 'a value shows its own hover look');
