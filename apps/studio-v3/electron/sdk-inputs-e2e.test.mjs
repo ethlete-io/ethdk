@@ -4,7 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { waitFor } from './fixtures/canvas-app.mjs';
+import { componentFinished, waitFor } from './fixtures/canvas-app.mjs';
 import { openProduct } from './fixtures/split-canvas.mjs';
 
 const PAGES = fileURLToPath(new URL('./fixtures/split-pages', import.meta.url));
@@ -138,7 +138,7 @@ for (const [name, cases] of Object.entries(CASES)) {
           JSON.stringify(first) === JSON.stringify(second)
         );
       };
-      await waitFor(async () => (await drawnIn(canvas)).length > 1, `${label}: the finished view`);
+      await componentFinished(page, `${label}: the finished view`);
       await waitFor(steady, `${label}: the drawn uses`);
       const seen = await page.evaluate(() => {
         window.inputsWatch.disconnect();

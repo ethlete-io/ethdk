@@ -53,6 +53,19 @@ export const canvasFitted = (page) =>
     'the canvas has fitted the page',
   );
 
+/** Resolves once the open SDK component is compared and stands in its finished view: until then Studio shows its use at rest. */
+export const componentFinished = (page, what) =>
+  waitFor(
+    () =>
+      page.evaluate(() => {
+        const view = window.ng.getComponent(document.querySelector('et-canvas'));
+        const key = view.fitKey();
+
+        return view.fittedKey() === key && !key.endsWith(':rest');
+      }),
+    what,
+  );
+
 /** Copies the checked-in case into `dir` as product "Produkt A" with one Angular round on its start page. */
 export const canvasProductOf = async (dir) => {
   const project = join(dir, 'project');
