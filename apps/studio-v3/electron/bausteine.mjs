@@ -13,7 +13,7 @@ import { COMPONENTS_DIR, ELEMENTS_DIR, isGeneratedDrawing } from './page-files.m
 import { parsedOnce } from './parsed-once.mjs';
 import { packComponentPlaces, sdkUseOf } from '../src/app/component-tree.ts';
 import { sectionPartIdOf } from '../src/app/explorer-tree.ts';
-import { sizedByPlaceIn, withPlaceSize } from './authored-size.mjs';
+import { sizedByPlaceIn } from './authored-size.mjs';
 import { inputTablesOf, placedBaseOf } from './input-tables.mjs';
 import { inputFieldsOf, inputValuesAt } from './baustein-input-fields.mjs';
 import { filledTemplateOf, inputAliasesOf, placedInputScopeOf, valueOf } from './baustein-inputs.mjs';
@@ -405,7 +405,7 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields, pages }) =
   const held = errors.length ? undefined : drawingPlaceOf(root, partIdOf(baustein));
   const sizedByPlace =
     isAuthored && baustein.kind === 'component' && uses.length > 0 ? sizedByPlaceIn(drawn, baustein.attribute) : [];
-  if (held) for (const one of sizedByPlace) one.html = withPlaceSize(one.html, { ...baustein, place: held.place });
+  for (const one of sizedByPlace) one.isSizedByPlace = true;
   const own = !isAuthored && held && ownDrawingIn(root, baustein, { place: held.place, bausteine });
   if (own === null)
     return held.drawn?.every(({ file }) => existsSync(file))
@@ -475,9 +475,9 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields, pages }) =
     })
     .find(Boolean);
 
-  const isPlaceOld = (!!own || sizedByPlace.length > 0) && held?.place.stand !== stand;
+  const isPlaceOld = !!own && held?.place.stand !== stand;
   const drawings = drawn.map(
-    ({ name, body, device, page, row, isTable, isRest, isTriedOnly, error: ownError }, index) => {
+    ({ name, body, device, page, row, isTable, isRest, isTriedOnly, isSizedByPlace, error: ownError }, index) => {
       const id = ids[index];
       const folder = join(dir, id);
       const ground = grounds[index]?.root;
@@ -506,6 +506,7 @@ const drawingsOf = (baustein, { root, bausteine, stand, uses, fields, pages }) =
         ...(isTable && { isTable }),
         ...(isRest && { isRest }),
         ...(isTriedOnly && { isTriedOnly }),
+        ...(isSizedByPlace && { isSizedByPlace }),
         ...(failed && { error: failed }),
       };
     },
@@ -559,6 +560,13 @@ export const placeDrawingIn = (folders, component, place) => {
   for (const one of folders) holdDrawingPlace(one, component, place);
 
   return true;
+};
+
+/** Whether the agent made drawings of `component` in the product `folder`: the canvas gives those the size of their place. */
+export const isDrawnByAgent = (folder, component) => {
+  const baustein = bausteineIn(folder, basename(folder)).find((one) => partIdOf(one) === component);
+
+  return !!baustein && drawingsIn(join(baustein.dir, `${baustein.id}.drawings.html`)).drawn.length > 0;
 };
 
 /** Scaffolds every Baustein and returns the error lines of those `html` places, directly or through another Baustein; a Baustein that holds itself is one of them. */

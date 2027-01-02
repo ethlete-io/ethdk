@@ -124,7 +124,14 @@ import { createFrameOverlays } from './frame-overlays';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
 import { injectCanvasZoom } from './canvas-zoom';
-import { drawingPlaceIn, drawingScreenIn, keepRoomIn, keepWidthIn, openDrawingIn } from './drawing-place';
+import {
+  drawingPlaceIn,
+  drawingScreenIn,
+  keepRoomIn,
+  keepWidthIn,
+  openDrawingIn,
+  sizeByPlaceIn,
+} from './drawing-place';
 import { EndlessMotions, inClockOf, keepRealTime, PageClock } from './page-clock';
 import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
@@ -860,8 +867,9 @@ export class DesignComponentSiteComponent {
       });
     });
     const leaving = computed(() => this.page()?.leaving);
+    const placeSize = computed(() => this.page()?.placeSize);
     effect(() => {
-      const wanted = [this.alone(), this.aloneUse(), this.trial(), leaving()];
+      const wanted = [this.alone(), this.aloneUse(), this.trial(), leaving(), placeSize()];
       untracked(() => {
         if (wanted.some((one, at) => one !== this.shownFor[at])) this.showAlone();
       });
@@ -1648,7 +1656,7 @@ export class DesignComponentSiteComponent {
     this.givePairRows(this.ref);
     // Order: what the lines below change in the page themselves needs another pass.
     this.aloneChanges.takeRecords();
-    this.shownFor = [alone, this.aloneUse(), this.trial(), this.page()?.leaving];
+    this.shownFor = [alone, this.aloneUse(), this.trial(), this.page()?.leaving, this.page()?.placeSize];
     const place = placeElementOf(host, this.trial()?.use);
     this.takeOwnWidth(host);
     const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
@@ -1660,6 +1668,8 @@ export class DesignComponentSiteComponent {
     const table = target && drawingOf && isValueTable(target) ? target : null;
     this.valueTable.set(table);
     if (target && this.page()?.drawingOf) leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
+    if (target && drawingOf)
+      sizeByPlaceIn(target, { attribute: drawingOf, place: this.page()?.placeSize, renderer: this.renderer });
     if (target && this.isSdkDrawing()) placeUses(target, { width: this.width(), renderer: this.renderer });
     // Order: after the uses have their place. Before it a drawing is as wide as its page, and its titles would be sized for that.
     if (target && drawingOf) sizeTitles(target, this.renderer);

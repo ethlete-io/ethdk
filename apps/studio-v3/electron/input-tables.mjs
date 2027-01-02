@@ -118,7 +118,7 @@ const authoredOf = ({ html }, attribute) => {
 const authoredBaseOf = (drawn, attribute) => {
   for (const one of drawn) {
     const base = authoredOf(one, attribute);
-    if (base && !base.when) return base;
+    if (base && !base.when) return { ...base, isSizedByPlace: one.isSizedByPlace };
   }
 
   return null;
@@ -254,6 +254,7 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
   const base = baseOf(`${id}-use-inputs-1`);
   if (!base) return NONE;
   const tag = base.element.name;
+  const isSizedByPlace = !!base.isSizedByPlace;
   const controlFlags = sets.filter(({ definition: { key, kind } }) => kind === 'flag' && isControlState(key));
   const inputs = rowsOf(sets, inputValuesAt(sets, base.element));
   const rests = Object.fromEntries(inputs.map(({ key, rest }) => [key, rest]));
@@ -308,7 +309,12 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
 
     return shape === drawnShape ? rowOfLook.get(look) : undefined;
   };
-  const rowOfDrawn = new Map(drawn.map((one) => [one, rowShowing(authoredOf(one, attribute), 'data-drawing')]));
+  const rowOfDrawn = new Map(
+    drawn.map((one) => [
+      one,
+      !!one.isSizedByPlace === isSizedByPlace ? rowShowing(authoredOf(one, attribute), 'data-drawing') : undefined,
+    ]),
+  );
   const repeated = [
     ...drawn.filter((one) => rowOfDrawn.get(one)),
     ...placed.filter((one) => rowShowing(placedBaseOf(one, one.width), one.id ?? id)),
@@ -348,6 +354,7 @@ export const inputTablesOf = ({ id, name, attribute }, { fields, drawn, placed =
       id: key,
       name: titleOf(group),
       isTable: true,
+      ...(isSizedByPlace && { isSizedByPlace }),
       isRest: group.rows.some(
         ({ id: row, values }) => row === REST_ROW && lookOf({ ...rests, ...values }) === lookOf(rests),
       ),

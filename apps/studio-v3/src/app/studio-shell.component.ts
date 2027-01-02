@@ -1266,8 +1266,21 @@ export class StudioShellComponent {
 
     return !!part && (!part.drawings || !!part.drawings[0]?.isPlaceGone);
   });
+  private isSizedByPlace = computed(() => !!this.alonePart()?.drawings?.some((one) => one.isSizedByPlace));
+  private placeSizes = signal<Readonly<Record<string, DrawingPlace>>>({});
+  /** The place last measured for the open component, whose size the canvas gives its drawings. */
+  private placeSize = computed(() => {
+    const id = this.aloneComponent()?.id;
+
+    return (id && this.placeSizes()[`${this.design()?.productId}:${id}`]) || null;
+  });
   /** Whether the place of the open component has to be measured: it is missing, or older than the design. */
-  private isPlaceWanted = computed(() => this.isPlaceMissing() || !!this.alonePart()?.drawings?.[0]?.isPlaceOld);
+  private isPlaceWanted = computed(() => {
+    const part = this.alonePart();
+    const isSizeOld = this.isSizedByPlace() && this.placeSize()?.stand !== part?.placeStand;
+
+    return this.isPlaceMissing() || !!part?.drawings?.[0]?.isPlaceOld || isSizeOld;
+  });
   private drawnUses = linkedSignal<string | null, Record<string, SdkDrawn>>({
     source: () => this.aloneSdkValue() ?? (this.triedKey() && `${this.triedKey()}:${this.isPlaceMissing()}`),
     computation: () => ({}),
@@ -1849,6 +1862,7 @@ export class StudioShellComponent {
       labelWidthOf: this.labelWidthOf,
       aloneComponent: this.aloneComponent,
       aloneFrames: this.aloneFrames,
+      placeSize: this.placeSize,
       measureFrame: this.measureFrame,
       placelessFrame: this.placelessFrame,
       repeatedErrors: this.repeatedErrors,
@@ -2120,6 +2134,8 @@ export class StudioShellComponent {
         switchMap((place) => {
           const chat = untracked(this.chat);
           if (!place || !chat) return EMPTY;
+          if (untracked(this.isSizedByPlace))
+            this.placeSizes.update((held) => ({ ...held, [`${chat.productId}:${place.component}`]: place }));
 
           return this.bridge.placeDrawing(chat, place).pipe(catchError(() => of(false)));
         }),

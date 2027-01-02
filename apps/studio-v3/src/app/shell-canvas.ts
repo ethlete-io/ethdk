@@ -32,7 +32,7 @@ import { drawingsLayoutOf, drawnFrameOfComponent, isUseDrawing, repeatedErrorsOf
 import type { ComponentFrames, MeasureFrame, SdkFrame } from './sdk-screen';
 import { inputNamesOf } from './sdk-screen.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { GuideStep, LeavingDrawings, SectionAlternative, StartPage } from './studio-state';
+import type { GuideStep, LeavingDrawings, PlaceSize, SectionAlternative, StartPage } from './studio-state';
 
 const DRAWING_FILE =
   /\/\.ethlete\/design\/[^/]+\/(?:sdk-drawings|(?:elements|components)\/[^/]+\/drawings)\/[^/]+\/[^/]+$/u;
@@ -223,6 +223,7 @@ type LayoutInput = Readonly<{
   sdkFrames: () => SdkFrame[] | null;
   sdkDrawn: () => { part: SdkPart; page: StartPage; leaving?: LeavingDrawings } | null;
   ownLeaving?: () => LeavingDrawings;
+  placeSize?: () => PlaceSize | null;
   markedSdkDrawing: () => SdkDrawing | null;
   design: () => ChatDesign | null;
   heights: () => PageHeights['heights'];
@@ -354,6 +355,7 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
         page: { ...from.page, component: from.page.component },
         tried,
         leaving,
+        placeSize: input.placeSize?.(),
         current,
         heights: input.heights(),
         room: input.sdkRoom(),

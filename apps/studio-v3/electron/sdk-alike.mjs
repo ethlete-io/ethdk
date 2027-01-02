@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { placeStandOf } from './drawing-places.mjs';
+import { drawingPlaceOf, placeStandOf } from './drawing-places.mjs';
 import { COMPONENTS_DIR, SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { THEMES_FILE } from './product-themes.mjs';
 import { sdkPartIdsDrawnOn } from './sdk-hosts.mjs';
@@ -83,9 +83,20 @@ const browserIds = new Set(BROWSER_COLUMNS.map(({ when }) => when));
 
 const cellsOf = (shot) => (shot?.sections ?? []).filter(({ column }) => column !== undefined);
 
+const takesPlaceOf = (part) => part.drawings.some(({ isSizedByPlace }) => isSizedByPlace);
+
+/** The place the drawings of `part` take their size from; undefined when they take none or it is not measured for `stand`. */
+const placeSizeOf = (folder, part, stand) => {
+  const place = takesPlaceOf(part) ? drawingPlaceOf(folder, part.id.slice(OWN_PART.length))?.place : undefined;
+  if (!place || place.stand !== stand) return undefined;
+  const { width, height, widths } = place;
+
+  return { width, height, widths };
+};
+
 /** What the picture of the drawings of `part` depends on, as one hash. The answers live as long as the process, so its SDK build is the same for all. */
 const pictureKeyOf = (folder, part, stand = placeStandOf(folder)) => {
-  const hash = createHash('sha256').update(`${stand}:${part.id}`);
+  const hash = createHash('sha256').update(`${stand}:${part.id}:${JSON.stringify(placeSizeOf(folder, part, stand))}`);
   const themes = join(folder, THEMES_FILE);
   const drawn = part.drawings.flatMap((drawing) => {
     hash.update(`${drawing.device ?? 'desktop'}:`);
@@ -749,10 +760,12 @@ export const sdkAlikeOf = ({
   const compare = async (folder, one, { isCurrent, isLastTry }) => {
     const { part } = one;
     if (!part.drawings.some((drawing) => rowCountOf(folder, drawing))) return false;
+    const place = placeSizeOf(folder, part, placeStandOf(folder));
+    if (!place && takesPlaceOf(part)) return false;
     const key = pictureKeyOf(folder, part);
     if (answers.get(heldKey(folder, part))?.key === key) return false;
     const startedAt = performance.now();
-    const found = await foundIn(folder, one).catch((error) => {
+    const found = await foundIn(folder, { ...one, part: { ...part, ...(place && { place }) } }).catch((error) => {
       if (error.isGivenUp) throw error;
 
       return null;
@@ -939,7 +952,7 @@ export const sdkAlikeOf = ({
 
   /** Starts on what has no answer yet and throws an older run of the product away. `folder` is the one the files of `state` lie in. */
   const warm = (folder, state) => {
-    const run = {};
+    const run = { state };
     runs.set(folder, run);
     const isCurrent = () => runs.get(folder) === run;
     const parts = new Map();
@@ -1013,7 +1026,13 @@ export const sdkAlikeOf = ({
 
     return held?.pairs && held.key === pictureKeyOf(folder, part) ? held.pairs : null;
   };
+  /** Starts on what waited for the place of a component in the product `folder`. */
+  const placeKnown = (folder) => {
+    const run = runs.get(folder);
+
+    return run && warm(folder, run.state);
+  };
   const stop = () => runs.clear();
 
-  return { warm, alikeOf, pairsOf, stop };
+  return { warm, placeKnown, alikeOf, pairsOf, stop };
 };

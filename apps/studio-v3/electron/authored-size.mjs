@@ -60,23 +60,3 @@ export const sizedByPlaceIn = (drawn, attribute) => {
     new Set(alike.map(({ width }) => width)).size > 1 ? [] : alike.map(({ one }) => one),
   );
 };
-
-/** The drawing `html` the agent made with the component as wide as its place on a page, and as high where only the page gives it a height. A width another place gives stays. */
-export const withPlaceSize = (html, { attribute, place: { width, height, widths = [] } }) => {
-  const way = placedWayIn(html, attribute);
-  if (!way) return html;
-  const drawn = widthIn(way);
-  if (drawn && widths.some((one) => Math.abs(one - Number(drawn)) <= 1)) return html;
-  const size = `box-sizing: border-box; flex: none; width: ${width}px; max-width: none${height ? `; height: ${height}px` : ''}`;
-  const around = `width: min-content; max-width: none${height ? '; height: auto' : ''}`;
-
-  return [...way].reverse().reduce((text, element) => {
-    const added = element === way.at(-1) ? size : around;
-    const style = attributeOf(element, 'style');
-    const end = style?.valueSpan?.end.offset;
-    if (end) return `${text.slice(0, end)}; ${added}${text.slice(end)}`;
-    const at = element.startSourceSpan.start.offset + 1 + element.name.length;
-
-    return `${text.slice(0, at)} style="${added}"${text.slice(at)}`;
-  }, html);
-};

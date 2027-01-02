@@ -1804,11 +1804,13 @@ export function registerStudioIpc({
     ) => {
       const folder = productFolderOf(productId);
       const shown = join(designRootOf(shownProject()), productId);
-      const { placeDrawingIn } = await import('./bausteine.mjs');
+      const { isDrawnByAgent, placeDrawingIn } = await import('./bausteine.mjs');
       const isDrawn = placeDrawingIn([shown, folder], component, { page, device, width, widths, height, path, stand });
 
       return async () => {
-        if (isDrawn) await emitStart(key, productId);
+        if (isDrawn && isDrawnByAgent(shown, component))
+          for (const one of new Set([shown, folder])) void sdkAlike?.placeKnown(one);
+        else if (isDrawn) await emitStart(key, productId);
 
         return { isDrawn };
       };

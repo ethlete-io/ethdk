@@ -15,7 +15,7 @@ import { areStatesForced } from './browser-states';
 import { OwnChange, ownChangesIn } from './own-change';
 import { USE_IDLE_ATTRIBUTE, USE_TRIED_ATTRIBUTE } from './sdk-use-rows';
 import { tooSmall } from '../app/content-size';
-import { AdoptedDirection, Chat, StartPage, TriedPair } from '../app/studio-state';
+import { AdoptedDirection, Chat, PlaceSize, StartPage, TriedPair } from '../app/studio-state';
 import { designRefOf } from './design-frame-urls';
 import { hasBackdrop } from './frame-beyond-screen';
 import { openedRowsOf } from './frame-opened';
@@ -109,6 +109,8 @@ type SdkPartRenderInput = Pick<RoundRenderInput, 'state'> & {
   /** `attribute` places an own component, whose tables are drawn the same way. */
   sdkPart: NonNullable<StartPage['sdkParts']>[number] & {
     attribute?: string;
+    /** The place on a page the component takes its size from, as on the canvas. */
+    place?: PlaceSize;
     pairs?: Readonly<Record<string, readonly TriedPair[]>>;
     /** Measuring what each state changes takes long, so only the picture that is read for it asks for it. */
     readsOwnChanges?: boolean;
@@ -1062,6 +1064,7 @@ export const publishRoundRender = (win: Window, bridge: CanvasBridge) => {
           page,
           tried: { values: {} },
           pairs: sdkPart.pairs,
+          placeSize: sdkPart.place,
           current,
           heights,
           zoom: 1,

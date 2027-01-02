@@ -8,6 +8,7 @@ import { standInListsOf } from './sdk-drawings.mjs';
 import { SDK_DRAWINGS_DIR } from './page-files.mjs';
 import { startStateOf } from './product-state.mjs';
 import { roundRenderOf } from './round-render.mjs';
+import { holdDrawingPlace, placeStandOf } from './drawing-places.mjs';
 import {
   alikeRowsOf,
   homesOf,
@@ -85,6 +86,30 @@ test('a difference of one step of a color is the same picture, a larger one is n
   const { warm, alikeOf } = alikeWith([STEADY]);
   await warm(folder, state);
   assert.deepEqual(alikeOf(folder, part), { 'feld-states': ['touched=true'] });
+});
+
+test('a component that takes the size of its place is compared once the place is known, and anew at another one', async (t) => {
+  const { folder, part } = productOf(t);
+  const drawings = part.drawings.map((one) => ({ ...one, isTable: true, isSizedByPlace: true }));
+  const component = { id: 'feld', name: 'Feld', drawings };
+  const places = [];
+  const { warm, placeKnown } = alikeWith([], {
+    renderSdkPart: async (_state, _page, { place }) => {
+      places.push(place.width);
+
+      return STEADY;
+    },
+  });
+  const stand = placeStandOf(folder);
+  await warm(folder, { pages: [{ page: { component: {}, components: [component] } }] });
+  holdDrawingPlace(folder, 'feld', { width: 300, stand: 'older' });
+  await placeKnown(folder);
+  assert.deepEqual(places, []);
+  for (const width of [300, 300, 620]) {
+    holdDrawingPlace(folder, 'feld', { width, stand });
+    await placeKnown(folder);
+  }
+  assert.deepEqual(places, [300, 300, 620, 620]);
 });
 
 test('a picture without all rows, or unlike the next one, gives no answer but one later try', async (t) => {

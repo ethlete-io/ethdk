@@ -282,6 +282,8 @@ export type StartPage = {
   drawingOf?: string;
   /** What the drawing leaves out while it is open. */
   leaving?: LeavingRows;
+  /** The place on a page the component in the drawing takes its size from. */
+  placeSize?: PlaceSize;
   /** `own` counts the paths that lead to the element itself, before those of its openers. `isMeasured`: the page is drawn whole and only answers where it shows `alone`. */
   aloneUse?: { key: string; inputs: readonly string[]; own?: number; row?: RowInputs; isMeasured?: true };
   /** The place whose component stands alone, and the values tried out on it by input. */
@@ -325,6 +327,8 @@ export type StartPage = {
       isRest?: boolean;
       /** Set on the first drawing when a cell of a table shows the same: it stands only while a value is tried. */
       isTriedOnly?: boolean;
+      /** Set when the canvas gives the component in it the size of its place on a page. */
+      isSizedByPlace?: boolean;
       row?: RowInputs;
       error?: string;
     }[];
@@ -798,6 +802,8 @@ export type Steps = Record<StepDirection, boolean> & {
 };
 
 /** Where a component was first seen on the pages: `path` leads from the page to its element, `width` is the measured one in px, `height` too where something in the component has none without it. */
+export type PlaceSize = Pick<DrawingPlace, 'width' | 'height' | 'widths'>;
+
 export type DrawingPlace = {
   component: string;
   page: string;

@@ -5,7 +5,7 @@ import { CHIP_H, labelRoomOf, labelUnitOf, pageLayoutOf, withRoundsOf } from './
 import type { SdkFrame } from './sdk-screen';
 import { alonePathsOf } from './sdk-screen.ts';
 // eslint-disable-next-line ethlete/no-type-only-import -- node --test loads this file by type stripping
-import type { LeavingDrawings, StartPage, TriedPair } from './studio-state';
+import type { LeavingDrawings, PlaceSize, StartPage, TriedPair } from './studio-state';
 
 const MIN_GAP = 40;
 const MAX_GAP = 120;
@@ -204,6 +204,7 @@ export const drawingsLayoutOf = ({
   room,
   labelWidthOf,
   leaving = {},
+  placeSize,
   pairs = {},
   rounds,
   expanded,
@@ -220,11 +221,12 @@ export const drawingsLayoutOf = ({
   room: number | null;
   labelWidthOf: (label: string) => number;
   leaving?: LeavingDrawings;
+  placeSize?: PlaceSize | null;
   pairs?: Readonly<Record<string, readonly TriedPair[]>>;
   rounds: readonly CanvasRound[];
   expanded: ReadonlySet<number>;
 }): CanvasLayout | null => {
-  const layouts = drawings.map(({ id, name, file, device = 'desktop', row, error }) => {
+  const layouts = drawings.map(({ id, name, file, device = 'desktop', row, isSizedByPlace, error }) => {
     const idBase = drawnFrameOfComponent(component, id);
     const { error: _pageError, condition: _condition, ...own } = page.component;
     const { trial: _trial, ...from } = page;
@@ -234,6 +236,7 @@ export const drawingsLayoutOf = ({
       alone: 'data-drawing',
       drawingOf: component.attribute,
       ...(leaving[id] && { leaving: leaving[id] }),
+      ...(isSizedByPlace && placeSize && { placeSize }),
       ...(id === triedId && { trial: { use: row ? { sectionId: null, component: null, row } : null, ...tried } }),
       ...(pairs[id] && { trial: { use: null, values: {}, pairs: pairs[id] } }),
     };
