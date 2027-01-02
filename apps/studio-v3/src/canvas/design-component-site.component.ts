@@ -1817,7 +1817,7 @@ export class DesignComponentSiteComponent {
       );
       makeRoomFor(target, { opened, renderer: this.renderer });
       widenTitles(target, this.renderer);
-      this.hasRoomForOpened.set(!!opened.length && opened.length === seen.length);
+      this.hasRoomForOpened.set(opened.length === seen.length);
       this.openedInRoom = this.framedDrawing() && !this.valueTable() && this.hasRoomForOpened() ? opened : [];
     };
     makeRoom();
