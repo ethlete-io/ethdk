@@ -1401,6 +1401,20 @@ export class DesignComponentSiteComponent {
     return entry !== undefined || Object.keys(values).length > 0;
   }
 
+  /** A rebuilt drawing has lost its states: until they are back, only the copy made before shows them. */
+  private holdsStates() {
+    const host = this.host().nativeElement;
+    const named = this.namedState;
+
+    return (
+      !this.kept &&
+      !!named &&
+      areStatesForced(host) &&
+      named.all.every(({ element }) => host.contains(element)) &&
+      isShownAsNamed(named, this.page()?.drawingOf ?? null)
+    );
+  }
+
   private isTwinAlike() {
     const [shown, twin] = [this.host().nativeElement, this.otherHost()].map((host) => stillCopyOf(host, this.renderer));
 
@@ -1650,7 +1664,6 @@ export class DesignComponentSiteComponent {
     this.givePairRows(this.ref);
     // Order: what the lines below change in the page themselves needs another pass.
     this.aloneChanges.takeRecords();
-    const isSizeNew = JSON.stringify(this.shownFor[4]) !== JSON.stringify(this.page()?.placeSize);
     this.shownFor = [alone, this.aloneUse(), this.trial(), this.page()?.leaving, this.page()?.placeSize];
     const place = placeElementOf(host, this.trial()?.use);
     this.takeOwnWidth(host);
@@ -1732,8 +1745,9 @@ export class DesignComponentSiteComponent {
     // Order: after the reads above, which lay the drawing out and so start the load of a font it still lacks.
     this.areFontsDue = host.ownerDocument.fonts.status === 'loading';
     this.forceMoved();
-    // Order: last, or the copy keeps the size before and is seen with it while the next change is drawn.
-    if (isSizeNew && !this.kept && !this.isTried() && this.otherHost().childElementCount) this.makeTwin();
+    // Order: last, or the copy keeps the size and the rows before and is seen with them while the next change is drawn.
+    if (this.page()?.placeSize && !this.isTried() && this.otherHost().childElementCount && this.holdsStates())
+      this.makeTwin();
   }
 
   /** Order: after the drawing shows its new values, the copy that stands in for it hides them until the states are back. */

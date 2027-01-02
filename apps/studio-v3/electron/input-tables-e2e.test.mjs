@@ -1015,7 +1015,7 @@ for (const [name, { id, tag, files, other, note, rows }] of Object.entries(ALIKE
         30_000,
       ).catch(() => assert.fail(JSON.stringify([last, output().match(/sdk-alike .*/gu)])));
       await shot(`input-tables-alike-at-place-${name}`);
-      assert.deepEqual(last.at(-1).rows, rows);
+      assert.deepEqual(last.at(-1).rows, rows, JSON.stringify(last));
     },
   );
 
