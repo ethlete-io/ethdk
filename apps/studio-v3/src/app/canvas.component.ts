@@ -109,6 +109,7 @@ import {
   RoundElsewhere,
   StudioPointer,
   openPageRoundOf,
+  pageRoundOfferOf,
   isMessageOver,
   studioPointerOf,
 } from './open-variants';
@@ -672,11 +673,15 @@ type ClickMade = { frame: CanvasFrame; bridge: CanvasRemote | null; fitKey: stri
         tabindex="-1"
         data-page-offer
       >
-        <span class="text-sm wrap-anywhere">„{{ offer.name }}“ führt noch nirgendwohin. Jetzt bauen?</span>
+        <span class="text-sm wrap-anywhere">{{ offer.text }}</span>
         <div class="flex gap-2">
-          <button (click)="acceptOffer(offer)" et-button type="button" size="sm">Ja, bauen</button>
+          @if (offer.round) {
+            <button (click)="showVariants(offer)" et-button type="button" size="sm">Varianten ansehen</button>
+          } @else {
+            <button (click)="acceptOffer(offer)" et-button type="button" size="sm">Ja, bauen</button>
+          }
           <button (click)="closeOffer()" et-button type="button" size="sm" variant="transparent" color="surface">
-            Nein
+            {{ offer.round ? 'Schließen' : 'Nein' }}
           </button>
         </div>
       </div>
@@ -1177,14 +1182,18 @@ export class CanvasComponent {
     () => `${this.prototype()}:${this.visit()?.id}:${this.openedFrame()?.page?.component?.file}`,
   );
   /** The page a link meant and the product lacks; any step through the prototype ends the offer. */
-  private pageOffer = linkedSignal<string, PageOffer | null>({
+  private pageOffer = linkedSignal<string, (MissingPage & { on: string }) | null>({
     source: this.offerPlace,
     computation: () => null,
   });
   protected shownOffer = computed(() => {
     const offer = this.pageOffer();
+    if (!offer) return null;
+    const waiting = this.alone() ? null : pageRoundOfferOf(this.pages(), offer.id);
+    if (waiting) return waiting;
+    const wanted = pageOfferOf(offer, { pages: this.pages(), on: offer.on });
 
-    return offer && pageOfferOf(offer, { pages: this.pages(), on: offer.on });
+    return wanted && { ...wanted, round: null, text: `„${wanted.name}“ führt noch nirgendwohin. Jetzt bauen?` };
   });
   private askedAt = computed(() => ({ place: this.offerPlace(), chat: this.chat() }));
   /** What goes on in Studio, told only in the window of the prototype. */
@@ -1997,7 +2006,13 @@ export class CanvasComponent {
     this.canvasFrame()?.nativeElement.focus({ preventScroll: true });
   }
 
-  protected acceptOffer(offer: PageOffer) {
+  protected showVariants({ pageId, round }: Pick<RoundElsewhere, 'pageId' | 'round'>) {
+    this.closePrototype();
+    this.variantsAsk.emit({ pageId, round });
+  }
+
+  protected acceptOffer({ id, name, section, on }: PageOffer) {
+    const offer = { id, name, section, on };
     this.closeOffer();
     const messageId = crypto.randomUUID();
     // Before the pointer: a message the chat does not have yet counts as over.
@@ -2315,8 +2330,7 @@ export class CanvasComponent {
 
   private offerPage(missing: MissingPage) {
     const round = openPageRoundOf(this.pages(), missing.id);
-    if (round) {
-      this.closePrototype();
+    if (round && this.alone()) {
       this.pointToStudio(missing);
       this.variantsAsk.emit({ pageId: missing.id, round });
 
@@ -2324,7 +2338,7 @@ export class CanvasComponent {
     }
     const on = shownPageIdOf(this.prototypeFrame()?.page?.component);
     this.pageInStudio.set(null);
-    this.pageOffer.set(pageOfferOf(missing, { pages: this.pages(), on }));
+    this.pageOffer.set(round ? { ...missing, on } : pageOfferOf(missing, { pages: this.pages(), on }));
     // Never on „Ja“: an Enter still held from the link would accept.
     afterNextRender(() => this.focusOffer(), { injector: this.injector });
   }

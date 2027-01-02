@@ -8,6 +8,7 @@ import { initialOpenRows, nextOpenRows, openValuesOf } from '../src/app/open-row
 import {
   isMessageOver,
   openRoundIn,
+  pageRoundOfferOf,
   roundsElsewhereOf,
   studioPointerOf,
   variantsValueOf,
@@ -26,6 +27,15 @@ const alternative = (id) => ({
   [`${id}.html`]: `<h2>Weg ${id}</h2>`,
   [`${id}.css`]: '',
   [`${id}.json`]: JSON.stringify({ name: id.toUpperCase(), why: 'Weil.' }),
+});
+
+test('a link to a page with open variants says how many wait, one in the singular', () => {
+  const waiting = (count) => [
+    { id: 'team', name: 'Unser Team', page: null, openRounds: [{ kind: 'page', targetId: 'team', number: 1, count }] },
+  ];
+  assert.equal(pageRoundOfferOf(waiting(1), 'team').text, 'Unser Team: 1 Variante steht zur Wahl');
+  assert.equal(pageRoundOfferOf(waiting(3), 'team').text, 'Unser Team: 3 Varianten stehen zur Wahl');
+  assert.equal(pageRoundOfferOf(waiting(3), 'start'), null);
 });
 
 test('each page lists the newest open round of its parts, until it is settled', async (t) => {

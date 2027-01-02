@@ -105,10 +105,25 @@ for (const { one, part, name, link } of PRODUCTS)
       );
     };
     await start();
-    await (await openPrototype({ page, canvas })).locator('[title=weg]').click();
+    const waiting = await openPrototype({ page, canvas });
+    await waiting.locator('[title=weg]').click();
+    await offer.waitFor({ timeout: 10_000 });
+    assert.match(await offer.innerText(), new RegExp(`^${wanted.name}: 2 Varianten stehen zur Wahl`, 'u'));
+    await page.keyboard.press('Escape');
+    await isGone();
+    assert.ok(await waiting.locator('[title=weg]').isVisible(), 'the prototype stays open');
+    const phoneWaiting = await openPrototype({ page, canvas }, 'phone');
+    await phoneWaiting.locator('[title=weg]').click();
+    await offer.waitFor({ timeout: 10_000 });
+    await file('variants-offer-phone');
+    const wide = await openPrototype({ page, canvas });
+    await wide.locator('[title=weg]').click();
+    await offer.waitFor({ timeout: 10_000 });
+    await file('variants-offer-desktop');
+    await offer.getByRole('button', { name: 'Varianten ansehen' }).click();
     await waitFor(
       async () => !(await canvas.locator('[data-screen]').count()),
-      'the link leaves the prototype',
+      'the button leaves the prototype',
       10_000,
     );
     for (const variant of ['a', 'b']) await studio.shows(`r1:${variant}:desktop`, wanted.text);

@@ -34,6 +34,15 @@ const rowOf = (round: OpenRound, name?: string): Row => ({
 export const openPageRoundOf = (pages: readonly PageEntry[], pageId: string) =>
   pages.find(({ id }) => id === pageId)?.openRounds?.find(({ kind }) => kind === 'page') ?? null;
 
+/** What a link of the prototype says about a page whose variants wait for a pick. */
+export const pageRoundOfferOf = (pages: readonly PageEntry[], pageId: string) => {
+  const round = openPageRoundOf(pages, pageId);
+  const name = pages.find(({ id }) => id === pageId)?.name;
+  if (!round || name === undefined) return null;
+
+  return { pageId, round, name, text: `${name}: ${labelOf(round)} ${round.count === 1 ? 'steht' : 'stehen'} zur Wahl` };
+};
+
 /** What the person asked for with the message `messageId`, null when its round was open already; `isOver` once the work on that message is. */
 export type AskedPage = MissingPage & { messageId: string | null; isOver?: boolean };
 
