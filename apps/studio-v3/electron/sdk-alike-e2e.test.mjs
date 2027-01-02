@@ -29,13 +29,21 @@ const statesShownIn = () => [
   ),
 ];
 
+const framesShownIn = () =>
+  [...document.querySelectorAll('[data-frame-id^="drawing-"]')]
+    .filter((one) => one.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+    .map(({ dataset }) => dataset.frameId);
+
 /** The ids of the rows and columns that stand in the view of the component with `title` once it is at rest. */
 const shownOf = async ({ pick, canvas, shot }, title, shotName) => {
+  const left = await canvas().evaluate(framesShownIn);
   await pick(title);
   let shown = [];
   let before;
   await waitFor(
     async () => {
+      // Order: the view before stands until the picked one is drawn, and it can be at rest too.
+      if ((await canvas().evaluate(framesShownIn)).some((id) => left.includes(id))) return false;
       before = JSON.stringify(shown);
       shown = await canvas().evaluate(statesShownIn);
       await canvas().waitForTimeout(1500);
@@ -143,10 +151,8 @@ const ICON =
   '<i ngProjectAs="[etIcon]" style="display: block; width: 14px; height: 14px; background: currentColor"></i>';
 
 test('tischlerei: Studio knows which rows and columns of a grid look like the one at rest', async (t) => {
-  const { output, pick, shot, page } = await openProduct(
-    t,
-    pageOf(`<button et-button type="button" size="lg">${ICON}Anfragen</button>`),
-  );
+  const studio = await openProduct(t, pageOf(`<button et-button type="button" size="lg">${ICON}Anfragen</button>`));
+  const { output, pick, shot, page } = studio;
   const answerOf = () =>
     [...output().matchAll(/sdk-alike (\{.*\})/gu)]
       .map(([, json]) => JSON.parse(json))
@@ -164,6 +170,9 @@ test('tischlerei: Studio knows which rows and columns of a grid look like the on
   assert.ok(alike.includes('stretchContents=true'), 'stretchContents=true looks like the rest');
   for (const id of ['iconAlignment=end', 'size=xs', 'disabled=true', 'loading=true', ':focus-visible', ':hover'])
     assert.ok(!alike.includes(id), `${id} is seen`);
+  const shown = await shownOf(studio, 'Button', 'tischlerei-grid-view');
+  assert.ok(!shown.includes('stretchContents=true'), 'the equal column is left out of the view');
+  assert.ok(shown.includes('iconAlignment=end'), 'a column that is seen stays in the view');
 });
 
 const shownIn = () => {
@@ -384,6 +393,8 @@ test('tischlerei: an input without a look on the first use is shown on the one o
   assert.ok((await filled()).every((count) => count === 0));
   await shot('tischlerei-uses-before');
   await waitFor(() => output().includes('sdk-uses '), 'the choice', 240_000);
+  const [first] = [...output().matchAll(/sdk-alike (\{.*\})/gu)].map(([, json]) => JSON.parse(json));
+  assert.ok(Object.values(first.rows).flat().includes('iconAlignment=end'), 'without an icon its place is not seen');
   await waitFor(async () => (await filled()).some((count) => count > 0), 'the use that shows the input');
   assert.equal((await filled()).filter((count) => count > 0).length, 1, 'no other drawing changes');
   await canvas()
