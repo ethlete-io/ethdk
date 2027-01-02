@@ -1824,9 +1824,9 @@ export class StudioShellComponent {
       isPreparing: this.canvas()?.isPreparing() ?? false,
     }),
     computation: ({ device, pageWidth, isPreparing }, previous) => {
-      if (device && isPreparing) return previous?.value ?? null;
+      if (pageWidth === PAGE_PHONE_W) return 'phone';
 
-      return pageWidth === PAGE_PHONE_W ? 'phone' : device;
+      return device && isPreparing ? (previous?.value ?? null) : device;
     },
   });
   private sdkRoom = computed(() => {
