@@ -368,7 +368,6 @@ export type TriedPair = {
 
 export type LeavingDrawings = Record<string, LeavingRows>;
 
-/** `waiting` holds what leaves a component until it is compared. */
 export type SdkLeaving = {
   type: 'sdk-leaving';
   productId: string;
@@ -879,7 +878,6 @@ export type StudioApi = {
   rememberView: (change: ViewChange) => Promise<void>;
   watchProduct: (request: { key: string; productId: string }) => Promise<void>;
   adopt: (request: { key: string; productId: string } & AdoptRequest) => Promise<void>;
-  /** The component whose view is open, null for none: it is compared before all others. */
   openComponent: (request: { productId: string; part: string | null }) => Promise<void>;
   showPage: (request: { key: string; productId: string; pageId: string }) => Promise<void>;
   undoState: (request: { key: string; productId: string; isOffered?: boolean }) => Promise<Steps>;

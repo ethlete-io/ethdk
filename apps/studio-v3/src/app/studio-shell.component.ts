@@ -1402,7 +1402,6 @@ export class StudioShellComponent {
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
-  /** What leaves the drawings of the open SDK component: the first answer since it was opened, until then all but its use at rest. */
   private sdkLeaving = linkedSignal<
     { key: string | null; told: { leaving: LeavingDrawings; isWaiting: boolean } },
     { leaving: LeavingDrawings; isWaiting: boolean }

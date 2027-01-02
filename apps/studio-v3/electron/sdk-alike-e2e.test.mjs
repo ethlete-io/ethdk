@@ -249,7 +249,6 @@ const viewOf = ({ canvas, pick, page, shot }, { product, name }) => {
 const NARROW = SELECT.replace('180px', '140px');
 const LABELLED = NARROW.replace('<et-select ', '<et-label>Holz</et-label><et-select ');
 
-/** Writes down in every frame which rows stand in the drawings, each time they change. */
 const logRowsIn = () => {
   const log = (globalThis.rowsSeen = []);
   const read = () => {

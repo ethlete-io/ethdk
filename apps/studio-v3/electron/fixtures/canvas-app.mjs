@@ -53,7 +53,6 @@ export const canvasFitted = (page) =>
     'the canvas has fitted the page',
   );
 
-/** Resolves once the open SDK component is compared and stands in its finished view: until then Studio shows its use at rest. */
 export const componentFinished = (page, what) =>
   waitFor(
     () =>

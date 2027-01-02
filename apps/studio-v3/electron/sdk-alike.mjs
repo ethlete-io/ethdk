@@ -603,7 +603,6 @@ export const leavingOwnOf = (folder, part, shots, views = []) => {
   );
 };
 
-/** What leaves the drawings of `part` while only its use at rest shall be seen. */
 const restOnlyOf = (folder, { drawings }) =>
   Object.fromEntries(
     drawings.map((drawing, at) => {
@@ -843,7 +842,6 @@ export const sdkAlikeOf = ({
     }
   };
 
-  /** The inputs of a compared component whose use is still to be chosen: all their values look alike, or the use they had without a choice is another one by now. */
   const openChoicesOf = (folder, { part, places }) => {
     const answer = answers.get(heldKey(folder, part));
     if (!answer?.byInput || answer.key !== pictureKeyOf(folder, part)) return [];
@@ -865,7 +863,6 @@ export const sdkAlikeOf = ({
     });
   };
 
-  /** Gives each input of `openChoicesOf` the use on which its values differ most, the first of equal ones. Resolves with the inputs that got another use, null when it ended before all were tried. */
   const chooseUses = async (folder, one, { isCurrent, isOvertaken }) => {
     const { part, places } = one;
     const open = openChoicesOf(folder, one);
@@ -1005,7 +1002,6 @@ export const sdkAlikeOf = ({
     );
   };
 
-  /** Resolves with the next component to compare: the one that is open as soon as no render is waited for, else the first one after a pause. */
   const nextOf = async (folder, due, { isCurrent, isOpenedOnly }) => {
     const openOne = () =>
       opened?.productId === basename(folder) ? due.findIndex(({ part }) => part.id === opened.id) : -1;
@@ -1022,13 +1018,11 @@ export const sdkAlikeOf = ({
     return null;
   };
 
-  /** Whether the component that is open belongs to another product whose run has not started. */
   const isBehindOpened = (folder) =>
     !!opened &&
     opened.productId !== basename(folder) &&
     [...unstarted].some((other) => basename(other) === opened.productId);
 
-  /** Starts on what has no answer yet and throws an older run of the product away. `folder` is the one the files of `state` lie in. With `isOpenedOnly` all but the component that is open waits for a later call. */
   const warm = (folder, state, { isOpenedOnly = false } = {}) => {
     const run = { state, isOpenedOnly };
     runs.set(folder, run);
@@ -1150,7 +1144,6 @@ export const sdkAlikeOf = ({
 
     return run && warm(folder, run.state, run);
   };
-  /** Puts the comparison of the component `id` of a product in front of all that wait; without an `id` none is open any more. */
   const open = (productId, id) => {
     opened = id ? { productId, id } : null;
     wake();
