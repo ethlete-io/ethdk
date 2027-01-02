@@ -72,7 +72,6 @@ export const firstSeenIn = (host: HTMLElement, attribute: string) =>
     isSeenIn(host, { element, isDrawnOnly: false }),
   ) ?? null;
 
-/** Ends on `host` itself what `showBausteinAlone` hides, for a page that shows whole. */
 export const showPageWhole = (host: HTMLElement, renderer: AngularRenderer) => {
   for (const name of [PATH_ATTRIBUTE, EVEN_GROUND_ATTRIBUTE]) renderer.removeAttribute(host, name);
 };
