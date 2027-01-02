@@ -1846,6 +1846,20 @@ export class StudioShellComponent {
 
     return width ? width - CANVAS_PADDING * 2 : null;
   });
+  protected fitKey = computed(
+    () =>
+      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}`,
+  );
+  private restViewKey = computed(() => {
+    const alone = this.aloneComponent();
+    const drawing = alone && [alone.pickedId, alone.id, this.firstDrawingId()].join(':');
+
+    return `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${drawing ?? this.aloneSdkRow()?.value ?? ''}`;
+  });
+  /** Not for drawings that are shown already: the measured page would be seen beside them. */
+  private isMeasuredBeside = computed(
+    () => this.isMeasuring() && this.isSizedByPlace() && !this.canvas()?.shows(this.restViewKey()),
+  );
   protected layoutAt = computed(() =>
     layoutAtOf({
       canvasState: this.canvasState,
@@ -1863,6 +1877,7 @@ export class StudioShellComponent {
       aloneFrames: this.aloneFrames,
       placeSize: this.placeSize,
       measureFrame: this.measureFrame,
+      isMeasuredBeside: this.isMeasuredBeside,
       placelessFrame: this.placelessFrame,
       repeatedErrors: this.repeatedErrors,
       pageTrial: this.pageTrial,
@@ -1875,16 +1890,9 @@ export class StudioShellComponent {
   protected hasPrototype = computed(
     () => !this.board() && !!prototypeSourceOf(this.layoutAt()(1), this.selection()?.id ?? null),
   );
-  protected fitKey = computed(
-    () =>
-      `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${this.changeMode() ? '' : this.shownRounds().length}:${this.canvasState().current?.id ?? ''}:${this.canvasState().adoptedRound ?? ''}:${this.changeMode() ? '' : (this.markedSection() ?? '')}:${this.aloneComponent()?.pickedId ?? this.aloneSdkRow()?.value ?? ''}`,
+  protected viewKey = computed(
+    () => `${this.restViewKey()}${this.isMeasuring() && !this.isMeasuredBeside() ? ':measured' : ''}`,
   );
-  protected viewKey = computed(() => {
-    const alone = this.aloneComponent();
-    const drawing = alone && [alone.pickedId, alone.id, this.firstDrawingId()].join(':');
-
-    return `${this.selected()}:${this.step()}:${this.chat()?.pageId ?? ''}:${drawing ?? this.aloneSdkRow()?.value ?? ''}${this.isMeasuring() ? ':measured' : ''}`;
-  });
   /** A board stays until the view that follows it stands on the canvas. */
   protected shownBoard = linkedSignal<
     { board: MarkPicks['board']; isViewReady: boolean; product: string | null },
@@ -2875,8 +2883,12 @@ export class StudioShellComponent {
   }
 
   protected usesDrawn(drawn: Record<string, SdkDrawn>) {
-    const answers = this.isMeasuring() ? this.measuredPages : this.drawnUses;
-    answers.update((current) => drawnUsesWith(current, drawn));
+    const measuredId = this.measureFrame()?.id;
+    const ofMeasured = Object.entries(drawn).filter(([id]) => id === measuredId);
+    const ofUses = Object.entries(drawn).filter(([id]) => id !== measuredId);
+    if (ofMeasured.length)
+      this.measuredPages.update((current) => drawnUsesWith(current, Object.fromEntries(ofMeasured)));
+    if (ofUses.length) this.drawnUses.update((current) => drawnUsesWith(current, Object.fromEntries(ofUses)));
   }
 
   protected outlined(outline: FrameOutline) {

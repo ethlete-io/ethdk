@@ -236,6 +236,8 @@ type LayoutInput = Readonly<{
   } | null;
   aloneFrames: () => ComponentFrames | null;
   measureFrame: () => MeasureFrame | null;
+  /** Whether the drawings are drawn unseen beside the measured page. */
+  isMeasuredBeside?: () => boolean;
   placelessFrame: () => MeasureFrame | null;
   repeatedErrors: () => ReturnType<typeof repeatedErrorsOf>;
   pageTrial: () => Partial<Record<'desktop' | 'phone', StartPage['trial']>>;
@@ -312,7 +314,8 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
   const alone = input.aloneComponent();
   const aloneFrames = input.aloneFrames();
   const measured = input.measureFrame();
-  if (current && page?.split && alone && measured) {
+  const measureLayoutOf = (() => {
+    if (!current || !page?.split || !alone || !measured) return null;
     const { id, key, device, page: from, alone: attribute } = measured;
     const options = {
       option: { ...current, id: `measure:${alone.pickedId}`, name: alone.name, page },
@@ -327,7 +330,8 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
     };
 
     return (zoom: number) => pageLayoutOf({ ...options, zoom });
-  }
+  })();
+  if (measureLayoutOf && !input.isMeasuredBeside?.()) return measureLayoutOf;
   if (current && page?.split && alone && aloneFrames) {
     const trials = input.pageTrial();
     const from = aloneFrames.desktop ?? aloneFrames.phone;
@@ -364,8 +368,15 @@ const plainLayoutAtOf = (input: LayoutInput): ((zoom: number) => CanvasLayout) =
         expanded: input.expanded(),
       };
       const base = drawingsLayoutOf({ ...drawn, zoom: 1 });
-      if (base) return (zoom: number) => drawingsLayoutOf({ ...drawn, zoom }) ?? base;
+      if (base)
+        return (zoom: number) => {
+          const layout = drawingsLayoutOf({ ...drawn, zoom }) ?? base;
+          const measuredFrames = measureLayoutOf?.(zoom).frames ?? [];
+
+          return measuredFrames.length ? { ...layout, frames: [...measuredFrames, ...layout.frames] } : layout;
+        };
     }
+    if (measureLayoutOf) return measureLayoutOf;
     const placeless = input.placelessFrame();
     const options = {
       option: { ...current, id: `component:${alone.pickedId}`, name: alone.name, page },
