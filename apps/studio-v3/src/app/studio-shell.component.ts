@@ -261,7 +261,6 @@ const isTakenByMenu = ({ target }: KeyboardEvent) =>
 const rowsValueOf = (pageId: string | null | undefined, section: string) =>
   section ? sectionNodeValueOf(pageId, section) : outlineNodeValueOf(pageId ?? START_PAGE_ID);
 
-type ToldLeaving = { leaving: LeavingDrawings; isWaiting: boolean; choices?: number };
 type DrawingFile = { file: string; device: 'desktop' | 'phone' };
 
 /** Stands in the context line and in what the agent gets, after the section that opens it. */
@@ -1391,31 +1390,25 @@ export class StudioShellComponent {
 
     return value && `${this.selected()}:${value}`;
   });
-  private toldSdkLeaving = computed<ToldLeaving>(
+  private toldSdkLeaving = computed(
     () => {
       const value = this.aloneSdkValue();
       const told = this.bridge.sdkLeaving()[this.design()?.productId ?? ''];
       const id = value && sdkPartIdOf(value);
       const waiting = id ? told?.waiting[id] : undefined;
-      const answer = id ? told?.parts[id] : undefined;
 
-      return {
-        leaving: waiting ?? answer ?? {},
-        isWaiting: !!waiting,
-        choices: id && !waiting && answer ? told?.choices[id] : undefined,
-      };
+      return { leaving: waiting ?? ((id && told?.parts[id]) || {}), isWaiting: !!waiting };
     },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
-  /** What leaves the drawings of the open SDK component: the first answer since it was opened and the one after Studio chose another use, until then all but its use at rest. */
-  private sdkLeaving = linkedSignal<{ key: string | null; told: ToldLeaving }, ToldLeaving>({
+  /** What leaves the drawings of the open SDK component: the first answer since it was opened, until then all but its use at rest. */
+  private sdkLeaving = linkedSignal<
+    { key: string | null; told: { leaving: LeavingDrawings; isWaiting: boolean } },
+    { leaving: LeavingDrawings; isWaiting: boolean }
+  >({
     source: () => ({ key: this.openSdkKey(), told: this.toldSdkLeaving() }),
-    computation: ({ key, told }, previous) => {
-      const isHeld = previous && previous.source.key === key && !previous.value.isWaiting;
-      const isChosenAnew = told.choices !== undefined && told.choices !== (previous?.value.choices ?? 0);
-
-      return isHeld && !isChosenAnew ? previous.value : told;
-    },
+    computation: ({ key, told }, previous) =>
+      previous && previous.source.key === key && !previous.value.isWaiting ? previous.value : told,
   });
   private sdkDrawn = computed(() => {
     const row = this.aloneSdkRow();

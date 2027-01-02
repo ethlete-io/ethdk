@@ -440,15 +440,20 @@ test('tischlerei: an input without a look on the first use is shown on the one o
     canvas()
       .locator('[data-drawing]')
       .evaluateAll((drawings) => drawings.map((one) => one.querySelectorAll('td i').length));
+  await canvas().evaluate(logRowsIn);
   await pick('Button');
   await waitFor(async () => (await filled()).length, 'the first look');
-  await page.waitForTimeout(1000);
   assert.ok((await filled()).every((count) => count === 0));
   await shot('tischlerei-uses-before');
   await waitFor(() => output().includes('sdk-uses '), 'the choice', 240_000);
   const [first] = [...output().matchAll(/sdk-alike (\{.*\})/gu)].map(([, json]) => JSON.parse(json));
   assert.ok(Object.values(first.rows).flat().includes('iconAlignment=end'), 'without an icon its place is not seen');
   await waitFor(async () => (await filled()).some((count) => count > 0), 'the use that shows the input');
+  await page.waitForTimeout(2500);
+  const seen = await rowsSeen(canvas);
+  assert.equal(seen.length, 2, `the finished view comes once: ${JSON.stringify(seen)}`);
+  assert.deepEqual(seen[0], ['rest']);
+  assert.ok(seen[1].includes('iconAlignment=end'), 'it holds the chosen use');
   assert.equal((await filled()).filter((count) => count > 0).length, 1, 'no other drawing changes');
   await canvas()
     .locator('[data-drawing]:has(td i)')

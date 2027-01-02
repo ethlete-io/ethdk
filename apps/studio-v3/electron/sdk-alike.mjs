@@ -702,7 +702,7 @@ export const sdkAlikeOf = ({
   const answers = new Map();
   const runs = new Map();
   const firstUses = new Map();
-  const choices = new Map();
+  const undrawnChoices = new Map();
   const unstarted = new Set();
   let opened = null;
   const unsteady = new Map();
@@ -710,6 +710,8 @@ export const sdkAlikeOf = ({
   let last = Promise.resolve();
   let frames = 0;
   const heldKey = (folder, part) => `${folder}|${part.id}`;
+
+  const choiceKey = (folder, part, { kind, input }) => `${heldKey(folder, part)}|${kind}|${input}`;
 
   const browserStatesIn = (folder, drawings) =>
     new Set(
@@ -799,16 +801,24 @@ export const sdkAlikeOf = ({
 
       return true;
     }
+    for (const group of found?.byInput ?? []) {
+      const at = choiceKey(folder, part, group);
+      const keys = undrawnChoices.get(at);
+      undrawnChoices.delete(at);
+      // Ordering: the drawing of a choice is never tried again, or two uses could take turns and the component never gets an answer.
+      if (keys) group.keys = keys;
+    }
     const rows = found?.rows ?? null;
-    answers.set(heldKey(folder, part), { ...found, key, rows, choices: choices.get(heldKey(folder, part)) ?? 0 });
+    answers.set(heldKey(folder, part), { ...found, key, rows });
     onAnswer({ part: part.id, rows, ms: Math.round(performance.now() - startedAt) });
 
     return false;
   };
 
   /** The number of different looks the values of an input have on the use `key`, 0 when it cannot be drawn steadily, null when the run ended. */
-  const looksOnUse = async (folder, { part, page, state }, { places, drawings, key, isCurrent }) => {
+  const looksOnUse = async (folder, { part, page, state }, { places, drawings, key, isCurrent, isOvertaken }) => {
     const idle = async () => {
+      if (isOvertaken()) throw Object.assign(new Error('another component was opened'), { isGivenUp: true });
       do await new Promise((resolve) => setTimeout(resolve, batchPauseMs));
       while (isCurrent() && isBusy());
 
@@ -833,41 +843,56 @@ export const sdkAlikeOf = ({
     }
   };
 
-  /** Gives each input whose values all look alike the use on which they differ most, the first of equal ones. Resolves with the inputs that got another use. */
-  const chooseUses = async (folder, one, { isCurrent }) => {
-    const { part, places } = one;
-    const chosen = [];
-    for (const group of answers.get(heldKey(folder, part))?.byInput ?? []) {
-      const { kind, input, drawings, values, looks } = group;
-      if (values < 2) continue;
-      const at = `${heldKey(folder, part)}|${kind}|${input}`;
+  /** The inputs of a compared component whose use is still to be chosen: all their values look alike, or the use they had without a choice is another one by now. */
+  const openChoicesOf = (folder, { part, places }) => {
+    const answer = answers.get(heldKey(folder, part));
+    if (!answer?.byInput || answer.key !== pictureKeyOf(folder, part)) return [];
+
+    return answer.byInput.flatMap((group) => {
+      const { kind, input, values, looks } = group;
       const picked = pickedUseOf(folder, { kind, input });
-      if (looks > 1 && picked === undefined) continue;
+      if (values < 2 || (looks > 1 && picked === undefined)) return [];
+      const at = choiceKey(folder, part, group);
       const keys = useKeysOf(folder, { kind, places });
       const [first] = keys;
       const shown = keys.includes(picked) ? picked : first;
-      if (group.keys?.join() === keys.join() || (looks > 1 && (shown === first || firstUses.get(at) === first)))
-        continue;
+      const isMade =
+        keys.length < 2 ||
+        group.keys?.join() === keys.join() ||
+        (looks > 1 && (shown === first || firstUses.get(at) === first));
+
+      return isMade ? [] : [{ group, at, keys, first, shown }];
+    });
+  };
+
+  /** Gives each input of `openChoicesOf` the use on which its values differ most, the first of equal ones. Resolves with the inputs that got another use, null when it ended before all were tried. */
+  const chooseUses = async (folder, one, { isCurrent, isOvertaken }) => {
+    const { part, places } = one;
+    const open = openChoicesOf(folder, one);
+    for (const { group, keys, shown } of open) {
+      const { drawings, values, looks } = group;
       group.tried ??= new Map([[shown, looks]]);
-      const { tried } = group;
       for (const key of keys) {
-        if (!tried.has(key)) {
-          const found = await looksOnUse(folder, one, { places, drawings, key, isCurrent });
-          if (found === null) return [];
-          tried.set(key, found);
+        if (!group.tried.has(key)) {
+          const found = await looksOnUse(folder, one, { places, drawings, key, isCurrent, isOvertaken });
+          if (found === null) return null;
+          group.tried.set(key, found);
         }
-        if (tried.get(key) === values) break;
+        if (group.tried.get(key) === values) break;
       }
-      const best = keys.reduce((most, key) => ((tried.get(key) ?? 0) > tried.get(most) ? key : most), first);
+    }
+
+    return open.flatMap(({ group, at, keys, first, shown }) => {
+      const { kind, input, tried } = group;
+      const best = keys.reduce((most, key) => ((tried.get(key) ?? 0) > (tried.get(most) ?? 0) ? key : most), first);
       group.keys = keys;
       firstUses.set(at, first);
-      if (best === shown) continue;
+      if (best === shown) return [];
       pickUse(folder, { kind, input }, best === first ? null : best);
-      chosen.push({ part: part.id, kind, input });
-    }
-    if (chosen.length) choices.set(heldKey(folder, part), (choices.get(heldKey(folder, part)) ?? 0) + 1);
+      undrawnChoices.set(at, keys);
 
-    return chosen;
+      return [{ part: part.id, kind, input }];
+    });
   };
 
   const looksOf = async (items, { trial, one, drawn, beforeBatch }) => {
@@ -977,7 +1002,6 @@ export const sdkAlikeOf = ({
       Object.fromEntries(
         parts.flatMap((part) => (!part.isOwn && waiting.has(part.id) ? [[part.id, restOnlyOf(folder, part)]] : [])),
       ),
-      Object.fromEntries(held.map((part) => [part.id, answers.get(heldKey(folder, part)).choices])),
     );
   };
 
@@ -1034,39 +1058,52 @@ export const sdkAlikeOf = ({
           : [],
       ),
     );
+    for (const one of parts.values()) if (openChoicesOf(folder, one).length) waiting.add(one.part.id);
     tellLeaving(folder, all, waiting);
     unstarted.add(folder);
+    const chosen = [];
+    const isOpened = (id) => opened?.productId === basename(folder) && opened.id === id;
+    const isChosenOpened = () => chosen.some(({ part }) => isOpened(part));
     const goesOn = () => isCurrent() && !isBehindOpened(folder);
-    const isOvertaken = () =>
-      isBehindOpened(folder) ||
-      (opened?.productId === basename(folder) && due.some(({ part }) => part.id === opened.id));
+    const isOvertaken = () => isBehindOpened(folder) || isChosenOpened() || due.some(({ part }) => isOpened(part.id));
+    const isNextTaken = () => goesOn() && !isChosenOpened();
+    const choose = (one) =>
+      chooseUses(folder, one, { isCurrent: goesOn, isOvertaken }).catch((error) => {
+        if (error.isGivenUp) throw error;
+        console.error(`Studio v3: the uses of ${one.part.id} cannot be compared: ${error.message}`);
+        for (const { group, keys } of openChoicesOf(folder, one)) group.keys = keys;
+
+        return [];
+      });
+    const settle = (ids) => {
+      for (const id of ids) waiting.delete(id);
+      tellLeaving(folder, all, waiting);
+    };
+    const take = async (one) => {
+      if (!one.isCompared && (await compare(folder, one, isOvertaken))) return due.push(one);
+      if (!isCurrent()) return;
+      if (!one.isCompared && openChoicesOf(folder, one).length) return due.push({ ...one, isCompared: true });
+      const made = one.isCompared ? await choose(one) : [];
+      if (!made) return due.push(one);
+      if (made.length) chosen.push(...made);
+      else if (isCurrent()) settle([one.part.id]);
+    };
     const work = async () => {
-      while (due.length) {
-        const one = await nextOf(folder, due, { isCurrent: goesOn, isOpenedOnly });
-        if (!one) return;
-        try {
-          if (await compare(folder, one, isOvertaken)) due.push(one);
-          else if (isCurrent()) {
-            waiting.delete(one.part.id);
-            tellLeaving(folder, all, waiting);
-          }
-        } catch (error) {
-          if (error.isGivenUp) due.push(one);
-        }
+      while (due.length || chosen.length) {
+        const one =
+          due.length && !isChosenOpened() ? await nextOf(folder, due, { isCurrent: isNextTaken, isOpenedOnly }) : null;
+        if (one) {
+          await take(one).catch((error) => {
+            if (error.isGivenUp) due.push(one);
+          });
+        } else if (chosen.length) {
+          const made = chosen.splice(0);
+          await onUses(folder, made);
+          // Ordering: still the same run after the product was read, so no drawing of the choice comes and the answer held is the last one.
+          if (isCurrent()) settle(made.map(({ part }) => part));
+        } else return;
       }
       if (isOpenedOnly) return;
-      const chosen = [];
-      const unchosen = [...parts.values()].map((one) => ({ ...one, state: shown }));
-      for (const one of unchosen) {
-        if (!goesOn()) break;
-        try {
-          chosen.push(...(await chooseUses(folder, one, { isCurrent: goesOn })));
-        } catch (error) {
-          if (error.isGivenUp) unchosen.push(one);
-          else console.error(`Studio v3: the uses of ${one.part.id} cannot be compared: ${error.message}`);
-        }
-      }
-      if (chosen.length) return onUses(folder, chosen);
       const undrawn = [...parts.values()].map((one) => ({ ...one, state: shown }));
       for (const one of undrawn) {
         if (!goesOn()) return;

@@ -214,10 +214,10 @@ export function registerStudioIpc({
       onPairs: loggedAs('sdk-pairs'),
       onUses: (folder, inputs) => {
         sdkUsesLogged(inputs);
-        for (const key of watch.keysOn(basename(folder))) void watch.refresh(key, basename(folder));
+
+        return Promise.all(watch.keysOn(basename(folder)).map((key) => watch.refresh(key, basename(folder))));
       },
-      onLeaving: (folder, parts, waiting, choices) =>
-        emit({ type: 'sdk-leaving', productId: basename(folder), parts, waiting, choices }),
+      onLeaving: (folder, parts, waiting) => emit({ type: 'sdk-leaving', productId: basename(folder), parts, waiting }),
     });
   const watch = productWatchOf({
     onShown: (folder, state, { isWorkedOn: isOpenedOnly }) => void sdkAlike?.warm(folder, state, { isOpenedOnly }),

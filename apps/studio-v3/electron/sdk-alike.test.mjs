@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -967,6 +967,9 @@ const useProductOf = async (t, { part: id, input, isSeen }, uses) => {
   return { folder, write, read, renderSdkPart, htmlsOf, leftTries };
 };
 
+const viewsInto = (views) => (_folder, parts, waiting) =>
+  views.push(Object.keys(waiting).length ? 'waiting' : Object.keys(parts).length ? 'finished' : 'none');
+
 for (const [name, uses] of Object.entries(USES)) {
   const { input, plain, telling, other, isSeen } = uses;
 
@@ -977,12 +980,16 @@ for (const [name, uses] of Object.entries(USES)) {
       telling,
     ]);
     const told = [];
-    const choices = [];
+    const views = [];
     const alike = sdkAlikeOf({
       renderSdkPart,
       pauseMs: 0,
-      onUses: (_folder, inputs) => told.push(inputs),
-      onLeaving: (_folder, parts, _waiting, made) => choices.push(...Object.keys(parts).map((id) => made[id])),
+      onUses: async (_folder, inputs) => {
+        told.push(inputs);
+        assert.deepEqual([...new Set(views)], ['waiting'], 'no answer before the choice is drawn');
+        void alike.warm(folder, (await read()).state);
+      },
+      onLeaving: viewsInto(views),
     });
     const first = await read();
     const before = htmlsOf(first.part);
@@ -1000,7 +1007,7 @@ for (const [name, uses] of Object.entries(USES)) {
     assert.deepEqual({ ...after, [input]: before[input] }, before);
     await alike.warm(folder, second.state);
     assert.equal(told.length, 1, 'the choice holds');
-    assert.deepEqual([...new Set(choices)], [0, 1], 'an answer tells that another use was chosen before it');
+    assert.deepEqual([...new Set(views)], ['waiting', 'finished']);
 
     write([plain, other]);
     assert.deepEqual(htmlsOf((await read()).part), before, 'the first use again when the chosen one is gone');
@@ -1027,6 +1034,71 @@ for (const [name, uses] of Object.entries(USES)) {
     write([plain, other, telling]);
     await alike.warm(folder, (await read()).state);
     assert.equal(told.length, 1);
+  });
+
+  test(`${name}: an opened component ends in one answer on every way a choice can go`, async (t) => {
+    const readAgain = async ({ alike, folder, read, options }) =>
+      void alike.warm(folder, (await read()).state, options);
+    const WAYS = {
+      'nothing better': { own: [plain, other], chosen: 0 },
+      'no picture of a try': { chosen: 0, draw: () => assert.fail('no picture') },
+      'a try that looks different each time': {
+        chosen: 0,
+        draw: (drawn) => ({
+          shots: drawn.shots.map((shot) => ({ ...shot, bitmap: randomBytes(shot.bitmap.length) })),
+        }),
+      },
+      'the files of a try removed by another read': {
+        chosen: 1,
+        again: readAgain,
+        draw: (drawn, { at, drawing }) => {
+          if (at === 1) rmSync(dirname(drawing.file), { recursive: true });
+
+          return drawn;
+        },
+      },
+      'the agent works': { chosen: 1, again: readAgain, options: { isOpenedOnly: true } },
+      'no read after the choice': { chosen: 1 },
+      'a choice that looks alike in its place': { chosen: 1, again: readAgain, isAlikeInPlace: true },
+    };
+    for (const [way, { own = [plain, telling], chosen, draw, again, options, isAlikeInPlace }] of Object.entries(
+      WAYS,
+    )) {
+      const { folder, read, renderSdkPart } = await useProductOf(t, uses, own);
+      const views = [];
+      const told = [];
+      let at = 0;
+      const alike = sdkAlikeOf({
+        pauseMs: 0,
+        renderSdkPart: async (state, page, part) => {
+          const drawn = await renderSdkPart(state, page, part);
+          const [drawing] = part.drawings;
+          if (drawing.id.includes('-try-')) return draw ? draw(drawn, { at: ++at, drawing }) : drawn;
+          if (!isAlikeInPlace) return drawn;
+
+          return { shots: drawn.shots.map((shot) => ({ ...shot, bitmap: Buffer.alloc(shot.bitmap.length) })) };
+        },
+        onUses: (_folder, inputs) => {
+          told.push(inputs);
+
+          return again?.({ alike, folder, read, options });
+        },
+        onLeaving: viewsInto(views),
+      });
+      const { state, part } = await read();
+      alike.open(basename(folder), part.id);
+      await alike.warm(folder, state, options);
+      // Order: a read after the choice starts a run of its own behind the first one.
+      for (let turn = 0; turn < 50 && views.at(-1) !== 'finished'; turn++)
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(told.length, chosen, way);
+      assert.deepEqual(
+        views.filter((view, index) => view !== views[index - 1]),
+        ['waiting', 'finished'],
+        way,
+      );
+      alike.stop();
+    }
   });
 
   test(`${name}: a try leaves no file when Studio closes or another read comes in the middle`, async (t) => {
