@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-next.145
+
+### Patch Changes
+
+- Icons in chip and menu item text are no longer cut or raised, and a non-`svg` icon counts as an icon in menu items and form field prefixes.
+- Form field overlay panels cap their corner radius at `--et-overlay-panel-max-border-radius` (default `--et-radius-xl`, 12px), so a pill field no longer turns them into ovals.
+
 ## 1.0.0-next.144
 
 ### Minor Changes
