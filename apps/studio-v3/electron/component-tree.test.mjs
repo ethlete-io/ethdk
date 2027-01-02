@@ -290,7 +290,16 @@ test('SDK settings group by actual inputs and keep each page, component and loop
   assert.deepEqual(first.path.at(-1), second.path.at(-1));
   assert.notDeepEqual(first.path, second.path);
   assert.deepEqual(first.inputs, [{ name: 'variant', value: 'outline' }]);
-  assert.equal(outline.places.filter(({ markup }) => markup !== undefined).length, 1);
+  assert.deepEqual(
+    outline.places.map(({ markup }) => markup),
+    [
+      button('class="a" variant="outline"', 'Eins'),
+      button(`[variant]="'outline'" class="b"`, 'Zwei'),
+      nested,
+      undefined,
+      button('variant="outline"', 'Vier'),
+    ],
+  );
   assert.deepEqual(
     unresolvedUses.map(({ places }) => places.filter(({ markup }) => markup !== undefined).length),
     [1, 1, 1, 1],
@@ -308,6 +317,8 @@ test('SDK settings group by actual inputs and keep each page, component and loop
 });
 
 const outside = ['<a et-button href="/plan">Plan</a>', '<a et-button href="/lkw">Lkw</a>'];
+const inside = '<et-scrollable><a et-button href="/plan">Tor 4</a></et-scrollable>';
+const otherWords = '<a et-button href="/plan">Fahrplan</a>';
 
 test('of equal uses the first outside another SDK component is the one drawn, wherever it stands', () => {
   const markupsOf = (...pages) => {
@@ -320,21 +331,14 @@ test('of equal uses the first outside another SDK component is the one drawn, wh
 
     return { places, markups: places.flatMap(({ markup }) => markup ?? []) };
   };
-  const [first] = outside;
-  const all = outside.join('');
-  for (const pages of [
-    ['<et-scrollable><a et-button href="/tor">Tor 4</a></et-scrollable>' + all],
-    ['<et-scrollable><a et-button href="/tor">Tor 4</a></et-scrollable>', all],
-  ]) {
+  const all = [...outside, otherWords].join('');
+  for (const pages of [[inside + all], [inside, all]]) {
     const { places, markups } = markupsOf(...pages);
-    assert.equal(markups.length, 2);
-    assert.equal(markups[1], first);
+    assert.deepEqual(markups, ['<a et-button href="/plan">Tor 4</a>', ...outside]);
     const [{ html }] = sdkDrawingsOf(places, []);
     assert.match(html, new RegExp('<td[^>]*><span data-use-cell-title>[^<]+</span><(?:a|button) [^>]*>Plan<', 'u'));
   }
-  assert.deepEqual(markupsOf(all + '<et-scrollable><a et-button href="/tor">Tor 4</a></et-scrollable>').markups, [
-    first,
-  ]);
+  assert.deepEqual(markupsOf(all + inside).markups, outside);
 });
 
 test('unresolved bindings keep their places and source without claiming matching settings or a repeat count', () => {
