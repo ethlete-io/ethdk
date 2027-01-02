@@ -692,16 +692,23 @@ test(
       fenceFile,
       `${unfenced}\nexport const SHELL = () => parent;\n(globalThis as any).fenceRan = true;\n`,
     );
-    const refusal = await waitFor(
-      () => root.locator('[data-design-error="r1:variante-a:desktop"]').textContent(),
-      'a design file using a banned global is refused on its variant',
-      30_000,
+    await waitFor(hasLeft, 'a variant using a banned global leaves the choice', 30_000);
+    const fenced = roundFindingsOf({
+      state: await startStateOf(dirname(dirname(dirname(roundDir))), { pageId: 'start' }),
+    });
+    assert.ok(
+      fenced.some(
+        ({ round, variantId, text }) =>
+          round === 'layout:1' && variantId === 'variante-a' && /"parent" ist im Design-Code nicht erlaubt/u.test(text),
+      ),
+      `the round check names the banned global: ${JSON.stringify(fenced)}`,
     );
-    assert.match(refusal, /"parent" ist im Design-Code nicht erlaubt/u);
     assert.equal(await root.evaluate(() => globalThis.fenceRan), undefined, 'the refused file never runs');
     await writeFile(fenceFile, unfenced);
     await waitFor(
-      async () => (await root.locator('[data-design-error="r1:variante-a:desktop"]').count()) === 0,
+      async () =>
+        (await text('r1:variante-a:desktop', '.etikett')).trim() === 'Etikett 8' &&
+        (await root.locator('[data-design-error="r1:variante-a:desktop"]').count()) === 0,
       'the variant mounts again once the banned global is gone',
       30_000,
     );
