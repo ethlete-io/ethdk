@@ -901,6 +901,7 @@ export class CanvasComponent {
   }>();
   public pickSection = output<{
     section: string;
+    clicked: string;
     components: readonly ComponentPlace[];
     frame: CanvasSelection;
     /** Where the page draws the inspected element and what it stands in, the innermost first. */
@@ -2839,6 +2840,7 @@ export class CanvasComponent {
     if (pick.kind === 'section')
       this.pickSection.emit({
         section: pick.section,
+        clicked: frame.id,
         components,
         frame: { id: frame.selectId, label: frame.selectLabel },
         ...(inspected && { inspected }),
@@ -3026,9 +3028,13 @@ export class CanvasComponent {
     this.scrollPhonesTo(section, wanted && 'section' in wanted && wanted.section === section ? wanted : {});
   }
 
-  private scrollPhonesTo(section: string, { span, device }: Partial<Pick<SectionReveal, 'span' | 'device'>> = {}) {
+  private scrollPhonesTo(
+    section: string,
+    { span, device, clicked }: Partial<Pick<SectionReveal, 'span' | 'device' | 'clicked'>> = {},
+  ) {
     const { reach, pinned } = this.measure();
     const offsets = sectionScrollsOf(this.layout().frames, {
+      clicked,
       section,
       span,
       device,
@@ -3417,7 +3423,7 @@ export class CanvasComponent {
   private scrollToRevealed(asked: RevealRequest, { request, plan }: { request: RevealRequest; plan: SectionPlan }) {
     const { section } = plan;
     const isWanted = () => asked === this.wantedReveal() && (asked !== this.settledReveal || this.awaitsStepped(asked));
-    this.scrollPhonesTo(section, plan.round.length ? {} : request);
+    this.scrollPhonesTo(section, plan.round.length && 'section' in request ? { clicked: request.clicked } : request);
     this.bridge()
       ?.sectionRectsOf$(section, {
         retryStale: isWanted,

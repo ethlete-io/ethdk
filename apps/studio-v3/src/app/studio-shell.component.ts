@@ -2813,10 +2813,12 @@ export class StudioShellComponent {
     components,
     used = null,
     frame = null,
+    clicked,
     inspected,
     open,
   }: {
     section: string;
+    clicked?: string;
     components: readonly ComponentPlace[];
     used?: MarkedUse | null;
     frame?: CanvasSelection | null;
@@ -2854,7 +2856,7 @@ export class StudioShellComponent {
       this.markInspected({ section: rowsValueOf(pageId, section), value: '', inspected });
       this.openRows.update((state) => markOpenRows(state, { rows: this.outlineTree(), value: this.outlineValue() }));
     }
-    if (section) this.requestReveal({ section, onlyIfHidden: true, roundOnly: true });
+    if (section) this.requestReveal({ section, onlyIfHidden: true, roundOnly: true, clicked });
   }
 
   protected measured(heights: PageHeights) {

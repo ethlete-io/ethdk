@@ -71,6 +71,7 @@ export type SectionReveal = {
   nearest?: boolean;
   readable?: boolean;
   stepped?: readonly string[];
+  clicked?: string;
 };
 
 /** The round of a heading row, or the frames of the select id `row`, that Studio has put in view. */
@@ -279,7 +280,7 @@ type Reaches = Readonly<Record<string, Readonly<Record<string, SectionReach>>>>;
 const isOfOtherSection = ({ variant, section: changed }: CanvasFrame, section: string) =>
   variant && changed !== undefined && changed !== section;
 
-/** The scroll offsets that show `section`, or its `span` on the frames of `device` where the section is taller than their screen. An alternative that changes another section keeps its own offset. */
+/** The scroll offsets that show `section`, or its `span` on the frames of `device` where the section is taller than their screen. The frame `clicked` in and a frame the section fills already get none. An alternative that changes another section keeps its own offset. */
 export const sectionScrollsOf = (
   frames: readonly CanvasFrame[],
   {
@@ -289,10 +290,12 @@ export const sectionScrollsOf = (
     reach,
     pinned,
     offsetOf,
+    clicked,
   }: {
     section: string;
     span?: SectionSpan;
     device?: FrameDevice;
+    clicked?: string;
     reach: Reaches;
     pinned: CanvasMeasure['pinned'];
     offsetOf: (frame: CanvasFrame) => number;
@@ -300,10 +303,13 @@ export const sectionScrollsOf = (
 ) =>
   Object.fromEntries(
     frames.flatMap((frame) => {
-      if (isOfOtherSection(frame, section)) return [];
+      if (frame.id === clicked || isOfOtherSection(frame, section)) return [];
       const at = reach[frame.id]?.[section];
       if (!at || !scrollMaxOf(frame) || pinned[frame.id]?.includes(section)) return [];
       if (span && frame.device !== device) return [];
+      const from = offsetOf(frame) + at.coverTop;
+      const to = offsetOf(frame) + frame.h - at.coverBottom;
+      if (!span && at.top < from + 1 && at.top + at.height > to - 1) return [];
       const room = frame.h - at.coverTop - at.coverBottom;
       const { top, bottom } = jumpBoxOf({ top: at.top, bottom: at.top + at.height }, { span, room });
 
