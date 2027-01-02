@@ -1267,7 +1267,8 @@ export class StudioShellComponent {
     return !!part && (!part.drawings || !!part.drawings[0]?.isPlaceGone);
   });
   private isSizedByPlace = computed(() => !!this.alonePart()?.drawings?.some((one) => one.isSizedByPlace));
-  private placeSizes = signal<Readonly<Record<string, DrawingPlace>>>({});
+  private timesDesignChanged = signal(0);
+  private placeSizes = signal<Readonly<Record<string, DrawingPlace & { designChange: number }>>>({});
   private placeSize = computed(() => {
     const id = this.aloneComponent()?.id;
 
@@ -1276,7 +1277,10 @@ export class StudioShellComponent {
   /** Whether the place of the open component has to be measured: it is missing, or older than the design. */
   private isPlaceWanted = computed(() => {
     const part = this.alonePart();
-    const isSizeOld = this.isSizedByPlace() && this.placeSize()?.stand !== part?.placeStand;
+    const size = this.placeSize();
+    // Order: the canvas draws a changed design before main tells its new stand, so the stand alone would pass an old size.
+    const isSizeOld =
+      this.isSizedByPlace() && (size?.stand !== part?.placeStand || size?.designChange !== this.timesDesignChanged());
 
     return this.isPlaceMissing() || !!part?.drawings?.[0]?.isPlaceOld || isSizeOld;
   });
@@ -1297,7 +1301,6 @@ export class StudioShellComponent {
         })
       : null;
   });
-  private timesDesignChanged = signal(0);
   /** What the place of the open component is sought for: after an edit of the design, its data or its places the pages are measured anew. */
   private placeSoughtFor = computed(() => {
     const isWanted = this.isPlaceWanted();
@@ -2142,8 +2145,10 @@ export class StudioShellComponent {
           const chat = untracked(this.chat);
           if (!place || !chat) return EMPTY;
           const isSizeOnly = untracked(this.isSizedByPlace);
-          if (isSizeOnly)
-            this.placeSizes.update((held) => ({ ...held, [`${chat.productId}:${place.component}`]: place }));
+          if (isSizeOnly) {
+            const size = { ...place, designChange: untracked(this.timesDesignChanged) };
+            this.placeSizes.update((held) => ({ ...held, [`${chat.productId}:${place.component}`]: size }));
+          }
 
           return this.bridge.placeDrawing(chat, { ...place, isSizeOnly }).pipe(catchError(() => of(false)));
         }),

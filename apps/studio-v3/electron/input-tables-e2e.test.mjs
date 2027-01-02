@@ -706,7 +706,7 @@ const drawingSizesOf = (canvas, id) => ({
   sizesSeen: async () => (await canvas().evaluate(() => globalThis.sizesSeen)).map((one) => JSON.parse(one)),
 });
 
-/** Runs in the main process: the window forces no state between `holdStates()` and `freeStates()`. */
+/** Runs in the main process: the window forces no state between `holdStates()` and `freeStates()`, and hears of no step between `holdEvents()` and `freeEvents()`. */
 const STATES_GATE = `(() => {
   const handlers = require('electron').ipcMain._invokeHandlers;
   const force = handlers.get('canvas:browser-states');
@@ -718,6 +718,18 @@ const STATES_GATE = `(() => {
 
     return force(...args);
   });
+  let held = null;
+  for (const contents of require('electron').webContents.getAllWebContents()) {
+    const send = contents.send.bind(contents);
+    contents.send = (channel, ...args) =>
+      held && channel === 'studio:event' ? void held.push(() => send(channel, ...args)) : send(channel, ...args);
+  }
+  globalThis.holdEvents = () => void (held = []);
+  globalThis.freeEvents = () => {
+    const waiting = held ?? [];
+    held = null;
+    for (const tell of waiting) tell();
+  };
 })()`;
 
 for (const [name, { id, tag, section, files, edit, widths }] of Object.entries({ shop: MOVED.shop }))
@@ -815,6 +827,7 @@ for (const [name, { id, tag, section, files, edit, widths }] of Object.entries({
           'the page again',
           60_000,
         );
+        if (inspect) await inMain(inspect, 'holdEvents()');
         await redo.click();
         await waitFor(
           async () =>
@@ -826,6 +839,15 @@ for (const [name, { id, tag, section, files, edit, widths }] of Object.entries({
         );
         await watchSizes();
         await pick(id);
+        if (inspect) {
+          await waitFor(
+            async () => (await sizesSeen()).length,
+            'the drawings before the window hears of the step',
+            60_000,
+          );
+          await new Promise((done) => setTimeout(done, 300));
+          await inMain(inspect, 'freeEvents()');
+        }
         await shownAt(after, { what: 'opened after the step' });
 
         await watchSizes();
