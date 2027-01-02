@@ -100,11 +100,11 @@ class StudioBridge {
     this.events$.pipe(
       filter((event) => event.type === 'sdk-leaving'),
       scan(
-        (held, { productId, parts, waiting }) => ({ ...held, [productId]: { parts, waiting } }),
-        {} as Record<string, Pick<SdkLeaving, 'parts' | 'waiting'>>,
+        (held, { productId, parts, waiting, choices }) => ({ ...held, [productId]: { parts, waiting, choices } }),
+        {} as Record<string, Omit<SdkLeaving, 'type' | 'productId'>>,
       ),
     ),
-    { initialValue: {} as Record<string, Pick<SdkLeaving, 'parts' | 'waiting'>> },
+    { initialValue: {} as Record<string, Omit<SdkLeaving, 'type' | 'productId'>> },
   );
 
   /** Per chat the steps and writes of the person still running, and the key pressed since: only their end tells what is offered. */

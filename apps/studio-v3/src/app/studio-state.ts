@@ -368,12 +368,13 @@ export type TriedPair = {
 
 export type LeavingDrawings = Record<string, LeavingRows>;
 
-/** `waiting` holds what leaves a component until it is compared. */
+/** `waiting` holds what leaves a component until it is compared, `choices` how often Studio had chosen other uses for its inputs when it was. */
 export type SdkLeaving = {
   type: 'sdk-leaving';
   productId: string;
   parts: Record<string, LeavingDrawings>;
   waiting: Record<string, LeavingDrawings>;
+  choices: Record<string, number>;
 };
 
 export type PageLook = {

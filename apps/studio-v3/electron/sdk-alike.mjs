@@ -702,6 +702,7 @@ export const sdkAlikeOf = ({
   const answers = new Map();
   const runs = new Map();
   const firstUses = new Map();
+  const choices = new Map();
   const unstarted = new Set();
   let opened = null;
   const unsteady = new Map();
@@ -799,7 +800,7 @@ export const sdkAlikeOf = ({
       return true;
     }
     const rows = found?.rows ?? null;
-    answers.set(heldKey(folder, part), { ...found, key, rows });
+    answers.set(heldKey(folder, part), { ...found, key, rows, choices: choices.get(heldKey(folder, part)) ?? 0 });
     onAnswer({ part: part.id, rows, ms: Math.round(performance.now() - startedAt) });
 
     return false;
@@ -864,6 +865,7 @@ export const sdkAlikeOf = ({
       pickUse(folder, { kind, input }, best === first ? null : best);
       chosen.push({ part: part.id, kind, input });
     }
+    if (chosen.length) choices.set(heldKey(folder, part), (choices.get(heldKey(folder, part)) ?? 0) + 1);
 
     return chosen;
   };
@@ -975,6 +977,7 @@ export const sdkAlikeOf = ({
       Object.fromEntries(
         parts.flatMap((part) => (!part.isOwn && waiting.has(part.id) ? [[part.id, restOnlyOf(folder, part)]] : [])),
       ),
+      Object.fromEntries(held.map((part) => [part.id, answers.get(heldKey(folder, part)).choices])),
     );
   };
 

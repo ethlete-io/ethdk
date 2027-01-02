@@ -977,7 +977,13 @@ for (const [name, uses] of Object.entries(USES)) {
       telling,
     ]);
     const told = [];
-    const alike = sdkAlikeOf({ renderSdkPart, pauseMs: 0, onUses: (_folder, inputs) => told.push(inputs) });
+    const choices = [];
+    const alike = sdkAlikeOf({
+      renderSdkPart,
+      pauseMs: 0,
+      onUses: (_folder, inputs) => told.push(inputs),
+      onLeaving: (_folder, parts, _waiting, made) => choices.push(...Object.keys(parts).map((id) => made[id])),
+    });
     const first = await read();
     const before = htmlsOf(first.part);
     assert.ok(!Object.values(before).some(isSeen));
@@ -994,6 +1000,7 @@ for (const [name, uses] of Object.entries(USES)) {
     assert.deepEqual({ ...after, [input]: before[input] }, before);
     await alike.warm(folder, second.state);
     assert.equal(told.length, 1, 'the choice holds');
+    assert.deepEqual([...new Set(choices)], [0, 1], 'an answer tells that another use was chosen before it');
 
     write([plain, other]);
     assert.deepEqual(htmlsOf((await read()).part), before, 'the first use again when the chosen one is gone');
