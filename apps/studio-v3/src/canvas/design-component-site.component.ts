@@ -124,14 +124,8 @@ import { createFrameOverlays } from './frame-overlays';
 import { frameCssOf, frameThemeDirectivesOf, provideFrameThemes } from './frame-themes';
 import { watchMoves } from './marked-motion';
 import { injectCanvasZoom } from './canvas-zoom';
-import {
-  drawingPlaceIn,
-  drawingScreenIn,
-  keepRoomIn,
-  keepWidthIn,
-  openDrawingIn,
-  sizeByPlaceIn,
-} from './drawing-place';
+import { drawingPlaceIn, drawingScreenIn, keepRoomIn, keepWidthIn, openDrawingIn } from './drawing-place';
+import { sizeByPlaceIn } from './drawing-size';
 import { EndlessMotions, inClockOf, keepRealTime, PageClock } from './page-clock';
 import { canvasTimer$, pageRest$ } from './page-rest';
 import { runtimeErrorText$ } from './runtime-error-text';
@@ -1659,8 +1653,11 @@ export class DesignComponentSiteComponent {
     this.shownFor = [alone, this.aloneUse(), this.trial(), this.page()?.leaving, this.page()?.placeSize];
     const place = placeElementOf(host, this.trial()?.use);
     this.takeOwnWidth(host);
-    const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
     const drawingOf = this.page()?.drawingOf;
+    // Order: before the drawing is sought, which passes over a component that has no size without its place.
+    if (drawingOf)
+      sizeByPlaceIn(host, { attribute: drawingOf, place: this.page()?.placeSize, renderer: this.renderer });
+    const target = showBausteinAlone(host, { alone, renderer: this.renderer, place });
     const isFramed = !!target && !!drawingOf && (!!target.dataset['drawing'] || target.hasAttribute(drawingOf));
     const framed = isFramed ? { drawing: target, attribute: drawingOf } : null;
     this.framedDrawing.set(framed);
@@ -1668,8 +1665,6 @@ export class DesignComponentSiteComponent {
     const table = target && drawingOf && isValueTable(target) ? target : null;
     this.valueTable.set(table);
     if (target && this.page()?.drawingOf) leaveOut(target, { leaving: this.page()?.leaving, renderer: this.renderer });
-    if (target && drawingOf)
-      sizeByPlaceIn(target, { attribute: drawingOf, place: this.page()?.placeSize, renderer: this.renderer });
     if (target && this.isSdkDrawing()) placeUses(target, { width: this.width(), renderer: this.renderer });
     // Order: after the uses have their place. Before it a drawing is as wide as its page, and its titles would be sized for that.
     if (target && drawingOf) sizeTitles(target, this.renderer);

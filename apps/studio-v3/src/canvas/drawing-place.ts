@@ -1,6 +1,5 @@
 /* eslint-disable ethlete/no-dom-query -- a page's Bausteine are placed by the agent's own markup; no Angular query sees their host tags */
 import { AngularRenderer } from '@ethlete/core';
-import { PlaceSize } from '../app/studio-state';
 import { aloneBoxOf, firstSeenIn } from './baustein-alone';
 import { scrollBack, scrollPlacesIn } from './sibling-places';
 import { SOURCE_PLACE_ATTRIBUTE, SourcePlace, sourcePlaceOfText } from './source-mark';
@@ -87,52 +86,6 @@ export const drawingPlaceIn = (
     .map((one) => widthOf(host, one));
 
   return { path, width, widths: [...new Set(widths)], ...(height && { height }) };
-};
-
-const SIZED = ['box-sizing', 'flex', 'width', 'max-width', 'height', 'transition-property'];
-const writtenBySize = new WeakMap<HTMLElement, Readonly<Record<string, string>>>();
-
-/** Makes the component that `attribute` places in the `drawing` of the agent, in a table the one in every cell, as wide as its place on a page, and as high where only the page gives it a height. A width another place gives stays. */
-export const sizeByPlaceIn = (
-  drawing: HTMLElement,
-  { attribute, place, renderer }: { attribute: string; place: PlaceSize | undefined; renderer: AngularRenderer },
-) => {
-  const selector = `[${attribute}]`;
-  const components = [...drawing.querySelectorAll<HTMLElement>(selector)];
-  if (drawing.matches(selector)) components.unshift(drawing);
-  const ways = components.map((component) => {
-    const end = component.closest('[data-use-cell]') ?? drawing.parentElement;
-    const way: HTMLElement[] = [];
-    for (let one: HTMLElement | null = component; one && one !== end; one = one.parentElement) way.push(one);
-
-    return way;
-  });
-  const elements = ways.flat();
-  if (!place && !elements.some((one) => writtenBySize.has(one))) return;
-  for (const one of elements) {
-    const written =
-      writtenBySize.get(one) ?? Object.fromEntries(SIZED.map((name) => [name, one.style.getPropertyValue(name)]));
-    writtenBySize.set(one, written);
-    for (const name of SIZED) renderer.setCssProperty(one, name, written[name] || null);
-    renderer.setCssProperty(one, 'transition-property', 'none');
-  }
-  const { width, height, widths = [] } = place ?? {};
-  for (const way of width ? ways : []) {
-    const drawn = way.map((one) => one.style.width).find((one) => one.endsWith('px'));
-    if (drawn && widths.some((one) => Math.abs(one - parseFloat(drawn)) <= 1)) continue;
-    for (const [at, one] of way.entries()) {
-      renderer.setCssProperty(one, 'max-width', 'none');
-      renderer.setCssProperty(one, 'width', at ? 'min-content' : `${width}px`);
-      if (height) renderer.setCssProperty(one, 'height', at ? 'auto' : `${height}px`);
-      if (at) continue;
-      renderer.setCssProperty(one, 'box-sizing', 'border-box');
-      renderer.setCssProperty(one, 'flex', 'none');
-    }
-  }
-  // Order: the size is laid out before the transitions are back, or they run now.
-  void drawing.offsetWidth;
-  for (const one of elements)
-    renderer.setCssProperty(one, 'transition-property', writtenBySize.get(one)?.['transition-property'] || null);
 };
 
 /** The width in px of the screen the drawing in `host` names as the one it is seen on; null for that of its device. */
