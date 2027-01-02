@@ -1,5 +1,11 @@
 # @ethlete/agent-rules
 
+## 0.1.0-next.73
+
+### Patch Changes
+
+- `agent-sessions` caps the memory of each agent at 60 % of the machine, so a runaway job can no longer take the desktop down.
+
 ## 0.1.0-next.72
 
 ### Patch Changes
